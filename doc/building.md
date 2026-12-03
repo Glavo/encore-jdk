@@ -182,10 +182,19 @@ target architecture, and verifies its SHA-256. The option applies to
 `java.exe`, `javaw.exe`, `jli.dll`, `java.dll`, and `jvm.dll`. The x86
 build uses PE subsystem 5.01 for XP x86 SP3. XP Professional x64 SP2 and
 Server 2003 x64 SP2 are targets for both the native x64 build (subsystem
-5.02) and the x86 build under WOW64. Deployment requires compatible
-runtime DLLs. For example, an x64 VM built with MSVC 14.44 imports
+5.02) and the x86 build under WOW64. The default MSVC configuration
+requires compatible runtime DLLs. For example, an x64 VM built with MSVC 14.44 imports
 `__CxxFrameHandler4` from `vcruntime140_1.dll`. Validate the complete
 JDK on each target system.
+
+To use the system `msvcrt.dll` for the Windows XP startup path, add
+`--with-vc-ltl=/path/to/VC-LTL` to the configure command with
+`--with-yy-thunks`. Extract the [VC-LTL 5.3.1 binary release](https://github.com/Chuyu-Team/VC-LTL5/releases/tag/v5.3.1)
+and pass the directory containing `TargetPlatform/`. Configure selects
+`5.1.2600.0/Win32` for x86 or `5.2.3790.0/x64` for x64.
+This option also applies to `jimage.dll`, which HotSpot loads to read the
+module image. Other native modules still use the standard MSVC runtime,
+so keep the runtime DLLs in full JDK images.
 
 ### Building on aarch64
 

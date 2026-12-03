@@ -189,6 +189,10 @@ ifeq ($(YY_THUNKS_OBJ), )
   LEGAL_EXCLUDES += yy-thunks.md
 endif
 
+ifeq ($(VC_LTL_LIB), )
+  LEGAL_EXCLUDES += vc-ltl.md
+endif
+
 $(eval $(call SetupCopyLegalFiles, COPY_LEGAL, \
     EXCLUDES := $(LEGAL_EXCLUDES), \
 ))

@@ -468,6 +468,14 @@ define SetupJdkNativeCompilationBody
   ifneq ($(YY_THUNKS_OBJ), )
     ifneq ($$($1_YY_THUNKS_SUBSYSTEM), )
       ifneq ($(STATIC_LIBS), true)
+        ifneq ($(VC_LTL_LIB), )
+          $1_CFLAGS := $(addprefix -I,$(VC_LTL_INCLUDES)) $$(patsubst -MD,-MT,$$($1_CFLAGS))
+          ifneq ($$($1_CXXFLAGS), )
+            $1_CXXFLAGS := $(addprefix -I,$(VC_LTL_INCLUDES)) $$(patsubst -MD,-MT,$$($1_CXXFLAGS))
+          endif
+          $1_LDFLAGS := -libpath:$(VC_LTL_LIB) $$($1_LDFLAGS)
+          $1_EXTRA_LINK_DEPS += $(addprefix $(VC_LTL_LIB)/, libucrt.lib libvcruntime.lib)
+        endif
         $1_EXTRA_OBJECT_FILES += $(YY_THUNKS_OBJ)
         $1_LDFLAGS := $$(filter-out -subsystem:%, $$($1_LDFLAGS)) \
             -subsystem:$$($1_YY_THUNKS_SUBSYSTEM)$(COMMA)$(YY_THUNKS_SUBSYSTEM_VERSION)

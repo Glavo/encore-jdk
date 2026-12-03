@@ -30,8 +30,6 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
-#include <sys/types.h>
-#include <sys/stat.h>
 #include <wtypes.h>
 #include <commctrl.h>
 #include <assert.h>
@@ -223,6 +221,7 @@ CreateExecutionEnvironment(int *pargc, char ***pargv,
 static jboolean
 LoadMSVCRT()
 {
+#if defined(MSVCR_DLL_NAME) || defined(VCRUNTIME_1_DLL_NAME) || defined(MSVCP_DLL_NAME)
     // Only do this once
     static int loaded = 0;
     char crtpath[MAXPATHLEN];
@@ -295,6 +294,7 @@ LoadMSVCRT()
 #endif /* MSVCP_DLL_NAME */
         loaded = 1;
     }
+#endif
     return JNI_TRUE;
 }
 
@@ -306,14 +306,13 @@ jboolean
 GetJDKInstallRoot(char *path, jint pathsize)
 {
     char javadll[MAXPATHLEN];
-    struct stat s;
 
     JLI_TraceLauncher("Attempt to get JDK installation root path from launcher executable path\n");
 
     if (GetApplicationHome(path, pathsize)) {
         /* Is the JDK co-located with the application? */
         JLI_Snprintf(javadll, sizeof(javadll), "%s\\bin\\" JAVA_DLL, path);
-        if (stat(javadll, &s) == 0) {
+        if (_access(javadll, 0) == 0) {
             JLI_TraceLauncher("JDK installation root path is %s\n", path);
             return JNI_TRUE;
         }
@@ -324,7 +323,7 @@ GetJDKInstallRoot(char *path, jint pathsize)
     /* Try getting path to JDK from path to JLI.DLL */
     if (GetApplicationHomeFromDll(path, pathsize)) {
         JLI_Snprintf(javadll, sizeof(javadll), "%s\\bin\\" JAVA_DLL, path);
-        if (stat(javadll, &s) == 0) {
+        if (_access(javadll, 0) == 0) {
             JLI_TraceLauncher("JDK installation root path is %s\n", path);
             return JNI_TRUE;
         }
@@ -343,18 +342,13 @@ static jboolean
 GetJVMPath(const char *jdkroot, const char *jvmtype,
            char *jvmpath, jint jvmpathsize)
 {
-    struct stat s;
     if (JLI_StrChr(jvmtype, '/') || JLI_StrChr(jvmtype, '\\')) {
         JLI_Snprintf(jvmpath, jvmpathsize, "%s\\" JVM_DLL, jvmtype);
     } else {
         JLI_Snprintf(jvmpath, jvmpathsize, "%s\\bin\\%s\\" JVM_DLL,
                      jdkroot, jvmtype);
     }
-    if (stat(jvmpath, &s) == 0) {
-        return JNI_TRUE;
-    } else {
-        return JNI_FALSE;
-    }
+    return _access(jvmpath, 0) == 0;
 }
 
 /*

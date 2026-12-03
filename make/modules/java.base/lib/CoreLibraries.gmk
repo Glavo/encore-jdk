@@ -109,6 +109,7 @@ TARGETS += $(BUILD_LIBZIP)
 
 $(eval $(call SetupJdkLibrary, BUILD_LIBJIMAGE, \
     NAME := jimage, \
+    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
     LINK_TYPE := C++, \
     OPTIMIZATION := LOW, \
     EXTRA_HEADER_DIRS := libjava, \
@@ -135,15 +136,17 @@ ifeq ($(call isTargetOs, macosx), true)
 endif
 
 ifeq ($(call isTargetOs, windows), true)
-  # Supply the name of the C runtime libs.
-  ifneq ($(MSVCR_DLL), )
-    LIBJLI_CFLAGS += -DMSVCR_DLL_NAME='"$(notdir $(MSVCR_DLL))"'
-  endif
-  ifneq ($(VCRUNTIME_1_DLL), )
-    LIBJLI_CFLAGS += -DVCRUNTIME_1_DLL_NAME='"$(notdir $(VCRUNTIME_1_DLL))"'
-  endif
-  ifneq ($(MSVCP_DLL), )
-    LIBJLI_CFLAGS += -DMSVCP_DLL_NAME='"$(notdir $(MSVCP_DLL))"'
+  ifeq ($(VC_LTL_LIB), )
+    # Supply the names of the runtime DLLs to preload.
+    ifneq ($(MSVCR_DLL), )
+      LIBJLI_CFLAGS += -DMSVCR_DLL_NAME='"$(notdir $(MSVCR_DLL))"'
+    endif
+    ifneq ($(VCRUNTIME_1_DLL), )
+      LIBJLI_CFLAGS += -DVCRUNTIME_1_DLL_NAME='"$(notdir $(VCRUNTIME_1_DLL))"'
+    endif
+    ifneq ($(MSVCP_DLL), )
+      LIBJLI_CFLAGS += -DMSVCP_DLL_NAME='"$(notdir $(MSVCP_DLL))"'
+    endif
   endif
 endif
 

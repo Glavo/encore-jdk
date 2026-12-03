@@ -41,6 +41,8 @@
 // compiler's header leads to the same errors.  It seems one must just know
 // which are imported and which are not, and use the specifier accordingly.
 
+#ifdef _DLL
 #define FORBIDDEN_FUNCTION_IMPORT_SPEC __declspec(dllimport)
+#endif
 
 #endif // SHARE_UTILITIES_COMPILERWARNINGS_VISCPP_HPP

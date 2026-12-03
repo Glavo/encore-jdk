@@ -374,10 +374,18 @@ target architecture, and verifies its SHA-256. The option applies to
 <code>java.exe</code>, <code>javaw.exe</code>, <code>jli.dll</code>, <code>java.dll</code>, and <code>jvm.dll</code>. The x86
 build uses PE subsystem 5.01 for XP x86 SP3. XP Professional x64 SP2 and
 Server 2003 x64 SP2 are targets for both the native x64 build (subsystem
-5.02) and the x86 build under WOW64. Deployment requires compatible
-runtime DLLs. For example, an x64 VM built with MSVC 14.44 imports
+5.02) and the x86 build under WOW64. The default MSVC configuration
+requires compatible runtime DLLs. For example, an x64 VM built with MSVC 14.44 imports
 <code>__CxxFrameHandler4</code> from <code>vcruntime140_1.dll</code>. Validate the complete
 JDK on each target system.</p>
+<p>To use the system <code>msvcrt.dll</code> for the Windows XP startup path, add
+<code>--with-vc-ltl=/path/to/VC-LTL</code> to the configure command with
+<code>--with-yy-thunks</code>. Extract the <a href="https://github.com/Chuyu-Team/VC-LTL5/releases/tag/v5.3.1">VC-LTL 5.3.1 binary release</a>
+and pass the directory containing <code>TargetPlatform/</code>. Configure selects
+<code>5.1.2600.0/Win32</code> for x86 or <code>5.2.3790.0/x64</code> for x64.
+This option also applies to <code>jimage.dll</code>, which HotSpot loads to read the
+module image. Other native modules still use the standard MSVC runtime,
+so keep the runtime DLLs in full JDK images.</p>
 <h3 id="building-on-aarch64">Building on aarch64</h3>
 <p>At a minimum, a machine with 8 cores is advisable, as well as 8 GB of
 RAM. (The more cores to use, the more memory you need.) At least 6 GB of

@@ -121,6 +121,7 @@ AC_DEFUN_ONCE([LIB_SETUP_LIBRARIES],
   LIB_SETUP_MISC_LIBS
   LIB_SETUP_X11
   LIB_SETUP_YY_THUNKS
+  LIB_SETUP_VC_LTL
 
   LIB_TESTS_SETUP_GTEST
 
@@ -222,6 +223,50 @@ AC_DEFUN_ONCE([LIB_SETUP_YY_THUNKS],
     AC_MSG_RESULT([$YY_THUNKS_OBJ])
   fi
   AC_SUBST(YY_THUNKS_OBJ)
+])
+
+################################################################################
+# Optional VC-LTL runtime for Windows XP builds using YY-Thunks.
+################################################################################
+AC_DEFUN_ONCE([LIB_SETUP_VC_LTL],
+[
+  AC_ARG_WITH(vc-ltl, [AS_HELP_STRING([--with-vc-ltl=<dir>],
+      [use the extracted VC-LTL 5 binary package for the Windows XP launcher
+      and runtime (requires --with-yy-thunks) @<:@disabled@:>@])])
+
+  VC_LTL_INCLUDES=
+  VC_LTL_LIB=
+  if test -n "$with_vc_ltl" && test "x$with_vc_ltl" != xno; then
+    if test "x$with_vc_ltl" = xyes; then
+      AC_MSG_ERROR([--with-vc-ltl requires the extracted VC-LTL 5 binary package directory])
+    fi
+    if test -z "$YY_THUNKS_OBJ"; then
+      AC_MSG_ERROR([--with-vc-ltl requires --with-yy-thunks for Windows XP])
+    fi
+    vc_ltl_root="$with_vc_ltl"
+    UTIL_FIXUP_PATH([vc_ltl_root])
+    if test "x$OPENJDK_TARGET_CPU" = xx86; then
+      vc_ltl_platform=5.1.2600.0
+      vc_ltl_arch=Win32
+    else
+      vc_ltl_platform=5.2.3790.0
+      vc_ltl_arch=x64
+    fi
+    AC_MSG_CHECKING([for VC-LTL 5 for $vc_ltl_platform/$vc_ltl_arch])
+    vc_ltl_common="$vc_ltl_root/TargetPlatform/header"
+    vc_ltl_target="$vc_ltl_root/TargetPlatform/$vc_ltl_platform"
+    VC_LTL_INCLUDES="$vc_ltl_common $vc_ltl_target/header"
+    VC_LTL_LIB="$vc_ltl_target/lib/$vc_ltl_arch"
+    for vc_ltl_file in "$vc_ltl_common/corecrt.h" "$vc_ltl_target/header/vcruntime.h" \
+        "$VC_LTL_LIB/libucrt.lib" "$VC_LTL_LIB/libvcruntime.lib"; do
+      if test ! -f "$vc_ltl_file"; then
+        AC_MSG_ERROR([Expected the VC-LTL 5 binary package file $vc_ltl_file])
+      fi
+    done
+    AC_MSG_RESULT([$VC_LTL_LIB])
+  fi
+  AC_SUBST(VC_LTL_INCLUDES)
+  AC_SUBST(VC_LTL_LIB)
 ])
 
 ################################################################################
