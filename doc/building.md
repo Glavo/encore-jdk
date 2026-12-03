@@ -194,7 +194,8 @@ and pass the directory containing `TargetPlatform/`. Configure selects
 `5.1.2600.0/Win32` for x86 or `5.2.3790.0/x64` for x64.
 The option covers the startup files listed above, `jimage.dll`, `net.dll`,
 `nio.dll`, `zip.dll`, the Windows desktop and accessibility libraries and
-tools, JShell and its preferences, networking and debugging libraries,
+tools, the `management.dll` and `management_ext.dll` platform MXBean libraries,
+JShell and its preferences, networking and debugging libraries,
 and `jpackage` and its app-image launchers. Keep the MSVC runtime
 DLLs in full JDK images for other native components, including the Windows
 installer helpers.
