@@ -63,7 +63,8 @@ ifeq ($(call isTargetOs, linux), true)
       $(OPT_SPEED_SRC) \
       #
 
-  ifeq ($(call isTargetCpu, x86), true)
+  # Build the x86 JIT VM with PIC so libjvm.so can be loaded without text relocations.
+  ifeq ($(call And, $(call isTargetCpu, x86) $(call check-jvm-feature, zero)), true)
     # Performance measurements show that by compiling GC related code, we could
     # significantly reduce the GC pause time on 32 bit Linux/Unix platforms by
     # compiling without the PIC flag (-fPIC on linux).
@@ -75,6 +76,7 @@ ifeq ($(call isTargetOs, linux), true)
     # couple of more files that were accidentally matched as substrings of GC related
     # files.
     NONPIC_SRC := $(filter $(NONPIC_FILTER), $(ALL_SRC)) globals.cpp location.cpp
+    JVM_PRECOMPILED_HEADER_EXCLUDE += $(notdir $(NONPIC_SRC))
     # Declare variables for each source file that needs the pic flag like this:
     # BUILD_JVM_<srcfile>_CXXFLAGS := -fno-PIC
     # This will get implicitly picked up by SetupJdkLibrary below.

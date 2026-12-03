@@ -352,7 +352,7 @@ AC_DEFUN([TOOLCHAIN_EXTRACT_COMPILER_VERSION],
     # Collapse compiler output into a single line
     COMPILER_VERSION_STRING=`$ECHO $COMPILER_VERSION_OUTPUT`
     COMPILER_VERSION_NUMBER=`$ECHO $COMPILER_VERSION_OUTPUT | \
-        $SED -e 's/^.*ersion.\(@<:@1-9@:>@@<:@0-9.@:>@*\) .*$/\1/'`
+        $GREP -E -o '@<:@0-9@:>@+(\.@<:@0-9@:>@+){2,3}' | $HEAD -n 1`
   elif test  "x$TOOLCHAIN_TYPE" = xgcc; then
     # gcc --version output typically looks like
     #     gcc (Ubuntu/Linaro 4.8.1-10ubuntu9) 4.8.1
@@ -923,23 +923,34 @@ AC_DEFUN_ONCE([TOOLCHAIN_MISC_CHECKS],
 [
   # Check for extra potential brokenness.
   if test  "x$TOOLCHAIN_TYPE" = xmicrosoft; then
-    # On Windows, double-check that we got the right compiler.
-    CC_VERSION_OUTPUT=`$CC 2>&1 1>/dev/null | $HEAD -n 1 | $TR -d '\r'`
-    COMPILER_CPU_TEST=`$ECHO $CC_VERSION_OUTPUT | $SED -n "s/^.* \(.*\)$/\1/p"`
-    if test "x$OPENJDK_TARGET_CPU" = "xx86"; then
-      if test "x$COMPILER_CPU_TEST" != "x80x86" -a "x$COMPILER_CPU_TEST" != "xx86"; then
-        AC_MSG_ERROR([Target CPU mismatch. We are building for $OPENJDK_TARGET_CPU but CL is for "$COMPILER_CPU_TEST"; expected "80x86" or "x86".])
-      fi
-    elif test "x$OPENJDK_TARGET_CPU" = "xx86_64"; then
-      if test "x$COMPILER_CPU_TEST" != "xx64"; then
-        AC_MSG_ERROR([Target CPU mismatch. We are building for $OPENJDK_TARGET_CPU but CL is for "$COMPILER_CPU_TEST"; expected "x64".])
-      fi
-    elif test "x$OPENJDK_TARGET_CPU" = "xaarch64"; then
-      if test "x$COMPILER_CPU_TEST" != "xARM64"; then
-        AC_MSG_ERROR([Target CPU mismatch. We are building for $OPENJDK_TARGET_CPU but CL is for "$COMPILER_CPU_TEST"; expected "arm64".])
-      fi
+    # -showIncludes is localized independently of the build shell.
+    $TOUCH conftest-msvc-header.h
+    $ECHO '#include "conftest-msvc-header.h"' > conftest.c
+    MSVC_SHOWINCLUDES_PREFIX=`$CC -nologo -utf-8 -c -showIncludes conftest.c 2>&1 | \
+        $SED -n 's,  *@<:@A-Za-z@:>@:.*conftest-msvc-header.h.*,,p'`
+    $RM -f conftest.c conftest.obj conftest-msvc-header.h
+    if test -z "$MSVC_SHOWINCLUDES_PREFIX"; then
+      AC_MSG_ERROR([Could not detect the prefix printed by CL -showIncludes])
     fi
+
+    # Compiler banners are localized. Check the target selected by CL itself.
+    case "$OPENJDK_TARGET_CPU" in
+      x86)     msvc_arch_macro=_M_IX86 ;;
+      x86_64)  msvc_arch_macro=_M_X64 ;;
+      aarch64) msvc_arch_macro=_M_ARM64 ;;
+    esac
+    AC_MSG_CHECKING([whether CL targets $OPENJDK_TARGET_CPU])
+    AC_COMPILE_IFELSE([AC_LANG_SOURCE([[
+#ifndef $msvc_arch_macro
+#error Wrong target architecture
+#endif
+int main(void) { return 0; }
+    ]])], [AC_MSG_RESULT([yes])], [
+      AC_MSG_RESULT([no])
+      AC_MSG_ERROR([Target CPU mismatch. CL must target $OPENJDK_TARGET_CPU.])
+    ])
   fi
+  AC_SUBST(MSVC_SHOWINCLUDES_PREFIX)
   if test "x$OPENJDK_TARGET_OS" = xaix; then
     # Make sure we have the Open XL version of clang on AIX
 

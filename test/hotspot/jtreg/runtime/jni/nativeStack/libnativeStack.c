@@ -72,7 +72,7 @@ void generateError(JNIEnv *env) {
 }
 
 #ifdef _WIN32
-unsigned
+unsigned __stdcall
 #else
 void *
 #endif

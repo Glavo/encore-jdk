@@ -71,8 +71,8 @@ typedef std::map<FORMATETC, STGMEDIUM> CDataMap;
                           java_awt_event_InputEvent_BUTTON3_DOWN_MASK)
 
 extern "C" {
-DWORD convertActionsToDROPEFFECT(jint actions);
-jint  convertDROPEFFECTToActions(DWORD effects);
+DWORD __cdecl convertActionsToDROPEFFECT(jint actions);
+jint  __cdecl convertDROPEFFECTToActions(DWORD effects);
 }
 
 class PictureDragHelper
@@ -525,7 +525,8 @@ void AwtDragSource::SetCursor(jobject cursor) {
  * MatchFormatEtc
  */
 
-HRESULT AwtDragSource::MatchFormatEtc(FORMATETC __RPC_FAR *pFormatEtcIn,
+HRESULT __stdcall
+AwtDragSource::MatchFormatEtc(FORMATETC __RPC_FAR *pFormatEtcIn,
                               FORMATETC *cacheEnt) {
     TRY;
 
@@ -585,7 +586,7 @@ HRESULT AwtDragSource::MatchFormatEtc(FORMATETC __RPC_FAR *pFormatEtcIn,
  * QueryInterface
  */
 
-HRESULT AwtDragSource::QueryInterface(REFIID riid, void __RPC_FAR *__RPC_FAR *ppvObject) {
+HRESULT __stdcall AwtDragSource::QueryInterface(REFIID riid, void __RPC_FAR *__RPC_FAR *ppvObject) {
     TRY;
 
     if (riid == IID_IUnknown) {
@@ -612,7 +613,7 @@ HRESULT AwtDragSource::QueryInterface(REFIID riid, void __RPC_FAR *__RPC_FAR *pp
  * AddRef
  */
 
-ULONG AwtDragSource::AddRef() {
+ULONG __stdcall AwtDragSource::AddRef() {
     return (ULONG)++m_refs;
 }
 
@@ -620,7 +621,7 @@ ULONG AwtDragSource::AddRef() {
  * Release
  */
 
-ULONG AwtDragSource::Release() {
+ULONG __stdcall AwtDragSource::Release() {
     int refs;
 
     if ((refs = --m_refs) == 0) delete this;
@@ -632,7 +633,7 @@ ULONG AwtDragSource::Release() {
  * QueryContinueDrag
  */
 
-HRESULT AwtDragSource::QueryContinueDrag(BOOL fEscapeKeyPressed, DWORD grfKeyState) {
+HRESULT __stdcall  AwtDragSource::QueryContinueDrag(BOOL fEscapeKeyPressed, DWORD grfKeyState) {
     AwtToolkit::GetInstance().eventNumber++;
     TRY;
 
@@ -686,7 +687,7 @@ HRESULT AwtDragSource::QueryContinueDrag(BOOL fEscapeKeyPressed, DWORD grfKeySta
  * GiveFeedback
  */
 
-HRESULT AwtDragSource::GiveFeedback(DWORD dwEffect) {
+HRESULT __stdcall  AwtDragSource::GiveFeedback(DWORD dwEffect) {
     AwtToolkit::GetInstance().eventNumber++;
     TRY;
 
@@ -765,7 +766,7 @@ HRESULT AwtDragSource::GiveFeedback(DWORD dwEffect) {
  * GetData
  */
 
-HRESULT AwtDragSource::GetData(FORMATETC __RPC_FAR *pFormatEtc,
+HRESULT __stdcall AwtDragSource::GetData(FORMATETC __RPC_FAR *pFormatEtc,
                                          STGMEDIUM __RPC_FAR *pmedium) {
     AwtToolkit::GetInstance().eventNumber++;
     TRY;
@@ -940,7 +941,7 @@ HRESULT AwtDragSource::GetData(FORMATETC __RPC_FAR *pFormatEtc,
  * GetDataHere
  */
 
-HRESULT AwtDragSource::GetDataHere(FORMATETC __RPC_FAR *pFormatEtc,
+HRESULT __stdcall AwtDragSource::GetDataHere(FORMATETC __RPC_FAR *pFormatEtc,
                                              STGMEDIUM __RPC_FAR *pmedium) {
     AwtToolkit::GetInstance().eventNumber++;
     TRY;
@@ -1044,7 +1045,7 @@ HRESULT AwtDragSource::GetDataHere(FORMATETC __RPC_FAR *pFormatEtc,
  * QueryGetData
  */
 
-HRESULT AwtDragSource::QueryGetData(FORMATETC __RPC_FAR *pFormatEtc) {
+HRESULT __stdcall  AwtDragSource::QueryGetData(FORMATETC __RPC_FAR *pFormatEtc) {
     AwtToolkit::GetInstance().eventNumber++;
     TRY;
 
@@ -1058,7 +1059,7 @@ HRESULT AwtDragSource::QueryGetData(FORMATETC __RPC_FAR *pFormatEtc) {
  * GetCanonicalFormatEtc
  */
 
-HRESULT AwtDragSource::GetCanonicalFormatEtc(FORMATETC __RPC_FAR *pFormatEtcIn, FORMATETC __RPC_FAR *pFormatEtcOut) {
+HRESULT __stdcall  AwtDragSource::GetCanonicalFormatEtc(FORMATETC __RPC_FAR *pFormatEtcIn, FORMATETC __RPC_FAR *pFormatEtcOut) {
     AwtToolkit::GetInstance().eventNumber++;
     TRY;
 
@@ -1079,7 +1080,7 @@ HRESULT AwtDragSource::GetCanonicalFormatEtc(FORMATETC __RPC_FAR *pFormatEtcIn, 
  * SetData
  */
 
-HRESULT AwtDragSource::SetData(FORMATETC __RPC_FAR *pFormatEtc, STGMEDIUM __RPC_FAR *pmedium, BOOL fRelease) {
+HRESULT __stdcall AwtDragSource::SetData(FORMATETC __RPC_FAR *pFormatEtc, STGMEDIUM __RPC_FAR *pmedium, BOOL fRelease) {
     AwtToolkit::GetInstance().eventNumber++;
     if (pFormatEtc->cfFormat == CF_PERFORMEDDROPEFFECT && pmedium->tymed == TYMED_HGLOBAL) {
         m_dwPerformedDropEffect = *(DWORD*)::GlobalLock(pmedium->hGlobal);
@@ -1102,7 +1103,7 @@ HRESULT AwtDragSource::SetData(FORMATETC __RPC_FAR *pFormatEtc, STGMEDIUM __RPC_
  * EnumFormatEtc
  */
 
-HRESULT AwtDragSource::EnumFormatEtc(DWORD dwDirection, IEnumFORMATETC *__RPC_FAR *ppenumFormatEtc) {
+HRESULT __stdcall  AwtDragSource::EnumFormatEtc(DWORD dwDirection, IEnumFORMATETC *__RPC_FAR *ppenumFormatEtc) {
     AwtToolkit::GetInstance().eventNumber++;
     TRY;
 
@@ -1116,7 +1117,7 @@ HRESULT AwtDragSource::EnumFormatEtc(DWORD dwDirection, IEnumFORMATETC *__RPC_FA
  * DAdvise
  */
 
-HRESULT AwtDragSource::DAdvise(FORMATETC __RPC_FAR *pFormatEtc, DWORD advf, IAdviseSink __RPC_FAR *pAdvSink, DWORD __RPC_FAR *pdwConnection) {
+HRESULT __stdcall  AwtDragSource::DAdvise(FORMATETC __RPC_FAR *pFormatEtc, DWORD advf, IAdviseSink __RPC_FAR *pAdvSink, DWORD __RPC_FAR *pdwConnection) {
     AwtToolkit::GetInstance().eventNumber++;
     return E_NOTIMPL;
 }
@@ -1125,7 +1126,7 @@ HRESULT AwtDragSource::DAdvise(FORMATETC __RPC_FAR *pFormatEtc, DWORD advf, IAdv
  * DUnadvise
  */
 
-HRESULT AwtDragSource::DUnadvise(DWORD dwConnection) {
+HRESULT __stdcall  AwtDragSource::DUnadvise(DWORD dwConnection) {
     AwtToolkit::GetInstance().eventNumber++;
     return OLE_E_ADVISENOTSUPPORTED;
 }
@@ -1134,7 +1135,7 @@ HRESULT AwtDragSource::DUnadvise(DWORD dwConnection) {
  * EnumAdvise
  */
 
-HRESULT AwtDragSource::EnumDAdvise(IEnumSTATDATA __RPC_FAR *__RPC_FAR *ppenumAdvise) {
+HRESULT __stdcall  AwtDragSource::EnumDAdvise(IEnumSTATDATA __RPC_FAR *__RPC_FAR *ppenumAdvise) {
     AwtToolkit::GetInstance().eventNumber++;
     return OLE_E_ADVISENOTSUPPORTED;
 }
@@ -1142,7 +1143,7 @@ HRESULT AwtDragSource::EnumDAdvise(IEnumSTATDATA __RPC_FAR *__RPC_FAR *ppenumAdv
 const UINT AwtDragSource::PROCESS_ID_FORMAT =
     ::RegisterClipboardFormat(TEXT("_SUNW_JAVA_AWT_PROCESS_ID"));
 
-HRESULT AwtDragSource::GetProcessId(FORMATETC __RPC_FAR *pFormatEtc, STGMEDIUM __RPC_FAR *pmedium) {
+HRESULT __stdcall AwtDragSource::GetProcessId(FORMATETC __RPC_FAR *pFormatEtc, STGMEDIUM __RPC_FAR *pmedium) {
     AwtToolkit::GetInstance().eventNumber++;
     if ((pFormatEtc->tymed & TYMED_HGLOBAL) == 0) {
         return DV_E_TYMED;
@@ -1293,7 +1294,7 @@ AwtDragSource::ADSIEnumFormatEtc::~ADSIEnumFormatEtc() {
  * QueryInterface
  */
 
-HRESULT AwtDragSource::ADSIEnumFormatEtc::QueryInterface(REFIID riid, void __RPC_FAR *__RPC_FAR *ppvObject) {
+HRESULT __stdcall  AwtDragSource::ADSIEnumFormatEtc::QueryInterface(REFIID riid, void __RPC_FAR *__RPC_FAR *ppvObject) {
     TRY;
 
     if (riid == IID_IUnknown) {
@@ -1316,7 +1317,7 @@ HRESULT AwtDragSource::ADSIEnumFormatEtc::QueryInterface(REFIID riid, void __RPC
  * AddRef
  */
 
-ULONG AwtDragSource::ADSIEnumFormatEtc::AddRef(void) {
+ULONG __stdcall  AwtDragSource::ADSIEnumFormatEtc::AddRef(void) {
     return (ULONG)++m_refs;
 }
 
@@ -1324,7 +1325,7 @@ ULONG AwtDragSource::ADSIEnumFormatEtc::AddRef(void) {
  * Release
  */
 
-ULONG AwtDragSource::ADSIEnumFormatEtc::Release(void) {
+ULONG __stdcall  AwtDragSource::ADSIEnumFormatEtc::Release(void) {
     int refs;
 
     if ((refs = --m_refs) == 0) delete this;
@@ -1336,7 +1337,7 @@ ULONG AwtDragSource::ADSIEnumFormatEtc::Release(void) {
  * Next
  */
 
-HRESULT AwtDragSource::ADSIEnumFormatEtc::Next(ULONG celt, FORMATETC __RPC_FAR *rgelt, ULONG __RPC_FAR *pceltFetched) {
+HRESULT _stdcall AwtDragSource::ADSIEnumFormatEtc::Next(ULONG celt, FORMATETC __RPC_FAR *rgelt, ULONG __RPC_FAR *pceltFetched) {
     TRY;
 
     unsigned int len = m_parent->getNTypes();
@@ -1358,7 +1359,7 @@ HRESULT AwtDragSource::ADSIEnumFormatEtc::Next(ULONG celt, FORMATETC __RPC_FAR *
  * Skip
  */
 
-HRESULT AwtDragSource::ADSIEnumFormatEtc::Skip(ULONG celt) {
+HRESULT __stdcall  AwtDragSource::ADSIEnumFormatEtc::Skip(ULONG celt) {
     TRY;
 
     unsigned int len = m_parent->getNTypes();
@@ -1381,7 +1382,7 @@ HRESULT AwtDragSource::ADSIEnumFormatEtc::Skip(ULONG celt) {
  * Reset
  */
 
-HRESULT AwtDragSource::ADSIEnumFormatEtc::Reset(void) {
+HRESULT __stdcall  AwtDragSource::ADSIEnumFormatEtc::Reset(void) {
     m_idx = 0;
 
     return S_OK;
@@ -1391,7 +1392,7 @@ HRESULT AwtDragSource::ADSIEnumFormatEtc::Reset(void) {
  * Clone
  */
 
-HRESULT AwtDragSource::ADSIEnumFormatEtc::Clone(IEnumFORMATETC  __RPC_FAR *__RPC_FAR *ppenum) {
+HRESULT __stdcall  AwtDragSource::ADSIEnumFormatEtc::Clone(IEnumFORMATETC  __RPC_FAR *__RPC_FAR *ppenum) {
     TRY;
 
     *ppenum = new ADSIEnumFormatEtc(m_parent);
@@ -1483,7 +1484,7 @@ AwtDragSource::ADSIStreamProxy::~ADSIStreamProxy() {
  * QueryInterface
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::QueryInterface(REFIID riid, void __RPC_FAR *__RPC_FAR *ppvObject) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::QueryInterface(REFIID riid, void __RPC_FAR *__RPC_FAR *ppvObject) {
     TRY;
 
     if (riid == IID_IUnknown) {
@@ -1506,7 +1507,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::QueryInterface(REFIID riid, void __RPC_F
  * AddRef
  */
 
-ULONG AwtDragSource::ADSIStreamProxy::AddRef(void) {
+ULONG __stdcall  AwtDragSource::ADSIStreamProxy::AddRef(void) {
     return (ULONG)++m_refs;
 }
 
@@ -1514,7 +1515,7 @@ ULONG AwtDragSource::ADSIStreamProxy::AddRef(void) {
  * Release
  */
 
-ULONG AwtDragSource::ADSIStreamProxy::Release(void) {
+ULONG __stdcall  AwtDragSource::ADSIStreamProxy::Release(void) {
     int refs;
 
     if ((refs = --m_refs) == 0) delete this;
@@ -1526,7 +1527,7 @@ ULONG AwtDragSource::ADSIStreamProxy::Release(void) {
  * Read
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::Read(void __RPC_FAR *pv, ULONG cb, ULONG __RPC_FAR *pcbRead) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::Read(void __RPC_FAR *pv, ULONG cb, ULONG __RPC_FAR *pcbRead) {
     TRY;
 
     unsigned int rem  = m_blen - m_off;
@@ -1551,7 +1552,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::Read(void __RPC_FAR *pv, ULONG cb, ULONG
  * Write
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::Write(const void __RPC_FAR *pv, ULONG cb, ULONG __RPC_FAR *pcbWritten) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::Write(const void __RPC_FAR *pv, ULONG cb, ULONG __RPC_FAR *pcbWritten) {
     TRY;
 
     if (pcbWritten != (ULONG __RPC_FAR *)NULL) {
@@ -1569,7 +1570,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::Write(const void __RPC_FAR *pv, ULONG cb
  * Seek
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::Seek(LARGE_INTEGER dlibMove, DWORD dwOrigin, ULARGE_INTEGER __RPC_FAR *plibNewPosition) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::Seek(LARGE_INTEGER dlibMove, DWORD dwOrigin, ULARGE_INTEGER __RPC_FAR *plibNewPosition) {
     TRY;
 
     if (dlibMove.HighPart != 0) return STG_E_INVALIDPOINTER;
@@ -1617,7 +1618,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::Seek(LARGE_INTEGER dlibMove, DWORD dwOri
  * SetSize
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::SetSize(ULARGE_INTEGER libNewSize) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::SetSize(ULARGE_INTEGER libNewSize) {
     return STG_E_INVALIDFUNCTION;
 }
 
@@ -1625,7 +1626,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::SetSize(ULARGE_INTEGER libNewSize) {
  * CopyTo
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::CopyTo(IStream __RPC_FAR *pstm, ULARGE_INTEGER cb, ULARGE_INTEGER __RPC_FAR *pcbRead, ULARGE_INTEGER __RPC_FAR *pcbWritten) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::CopyTo(IStream __RPC_FAR *pstm, ULARGE_INTEGER cb, ULARGE_INTEGER __RPC_FAR *pcbRead, ULARGE_INTEGER __RPC_FAR *pcbWritten) {
     TRY;
 
     ULONG written = 0;
@@ -1658,7 +1659,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::CopyTo(IStream __RPC_FAR *pstm, ULARGE_I
  * Commit
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::Commit(DWORD grfCommitFlags) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::Commit(DWORD grfCommitFlags) {
     return S_OK;
 }
 
@@ -1666,7 +1667,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::Commit(DWORD grfCommitFlags) {
  * Revert
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::Revert() {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::Revert() {
     return S_OK;
 }
 
@@ -1674,7 +1675,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::Revert() {
  * LockRegion
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::LockRegion(ULARGE_INTEGER libOffset, ULARGE_INTEGER cb, DWORD dwLockType) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::LockRegion(ULARGE_INTEGER libOffset, ULARGE_INTEGER cb, DWORD dwLockType) {
     return STG_E_INVALIDFUNCTION;
 }
 
@@ -1682,7 +1683,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::LockRegion(ULARGE_INTEGER libOffset, ULA
  * UnlockRegion
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::UnlockRegion(ULARGE_INTEGER libOffset, ULARGE_INTEGER cb, DWORD dwLockType) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::UnlockRegion(ULARGE_INTEGER libOffset, ULARGE_INTEGER cb, DWORD dwLockType) {
     return STG_E_INVALIDFUNCTION;
 }
 
@@ -1690,7 +1691,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::UnlockRegion(ULARGE_INTEGER libOffset, U
  * Stat
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::Stat(STATSTG __RPC_FAR *pstatstg, DWORD grfStatFlag) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::Stat(STATSTG __RPC_FAR *pstatstg, DWORD grfStatFlag) {
     TRY;
 
     *pstatstg = m_statstg;
@@ -1706,7 +1707,7 @@ HRESULT AwtDragSource::ADSIStreamProxy::Stat(STATSTG __RPC_FAR *pstatstg, DWORD 
  * Clone
  */
 
-HRESULT AwtDragSource::ADSIStreamProxy::Clone(IStream __RPC_FAR *__RPC_FAR *ppstm) {
+HRESULT __stdcall  AwtDragSource::ADSIStreamProxy::Clone(IStream __RPC_FAR *__RPC_FAR *ppstm) {
     TRY;
 
     *ppstm = new ADSIStreamProxy(this);

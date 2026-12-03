@@ -109,7 +109,7 @@ public:
   constexpr AbstractRegSet() : _bitset(0) { }
 
   constexpr AbstractRegSet(RegImpl r1)
-    : _bitset(r1->is_valid() ? size_t(1) << r1->encoding() : 0) {
+    : _bitset(r1->is_valid() ? uint64_t(1) << r1->encoding() : 0) {
   }
 
   constexpr AbstractRegSet operator+(const AbstractRegSet aSet) const {
@@ -152,7 +152,7 @@ public:
     int start_enc = start->encoding();
     int   end_enc = end->encoding();
     assert(start_enc <= end_enc, "must be");
-    size_t bits = ~(size_t)0;
+    uint64_t bits = UINT64_MAX;
     bits <<= start_enc;
     bits <<= max_size() - 1 - end_enc;
     bits >>= max_size() - 1 - end_enc;

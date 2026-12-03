@@ -1183,6 +1183,9 @@ const int ObjectAlignmentInBytes = 8;
   develop(bool, VerifyJNIFields, trueInDebug,                               \
           "Verify jfieldIDs for instance fields")                           \
                                                                             \
+  develop(bool, VerifyFPU, false,                                           \
+          "Verify FPU state (check for NaN's, etc.)")                       \
+                                                                            \
   develop(bool, VerifyActivationFrameSize, false,                           \
           "Verify that activation frame didn't become smaller than its "    \
           "minimal size")                                                   \
@@ -1288,7 +1291,7 @@ const int ObjectAlignmentInBytes = 8;
   product(double, SafepointTimeoutDelay, 10000,                             \
           "Delay in milliseconds for option SafepointTimeout; "             \
           "supports sub-millisecond resolution with fractional values.")    \
-          range(0, max_jlongDouble LP64_ONLY(/MICROUNITS))                  \
+          range(0, double(max_jlongDouble LP64_ONLY(/MICROUNITS)))          \
                                                                             \
   product(bool, UseSystemMemoryBarrier, false,                              \
           "Try to enable system memory barrier if supported by OS")         \

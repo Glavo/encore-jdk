@@ -88,6 +88,7 @@
 #define REG_SP REG_UESP
 #define REG_PC REG_EIP
 #define REG_FP REG_EBP
+#define REG_BCP REG_ESI
 #define SPELL_REG_SP "esp"
 #define SPELL_REG_FP "ebp"
 #endif // AMD64
@@ -256,11 +257,13 @@ bool PosixSignals::pd_hotspot_signal_handler(int sig, siginfo_t* info,
       stub = VM_Version::cpuinfo_cont_addr();
     }
 
+#ifdef AMD64
     if ((sig == SIGSEGV) && VM_Version::is_cpuinfo_segv_addr_apx(pc)) {
       // Verify that OS save/restore APX registers.
       stub = VM_Version::cpuinfo_cont_addr_apx();
       VM_Version::clear_apx_test_state();
     }
+#endif
 
     if (thread->thread_state() == _thread_in_Java) {
       // Java thread running in Java code => find exception handler if any
@@ -517,6 +520,7 @@ size_t os::Posix::default_stack_size(os::ThreadType thr_type) {
 /////////////////////////////////////////////////////////////////////////////
 // helper functions for fatal error handler
 
+#ifdef AMD64
 // XSAVE constants - from Intel SDM Vol. 1, Chapter 13
 #define XSAVE_HDR_OFFSET 512
 #define XFEATURE_APX     (1ULL << 19)
@@ -552,6 +556,7 @@ static apx_state* get_apx_state(const ucontext_t* uc) {
 
     return (apx_state*)(xsave + offset);
 }
+#endif
 
 
 void os::print_context(outputStream *st, const void *context) {
@@ -634,7 +639,7 @@ void os::print_register_info(outputStream *st, const void *context, int& continu
     return;
   }
   const ucontext_t *uc = (const ucontext_t*)context;
-  apx_state* apx = UseAPX ? get_apx_state(uc) : nullptr;
+  AMD64_ONLY(apx_state* apx = UseAPX ? get_apx_state(uc) : nullptr;)
 
   const int register_count = AMD64_ONLY(16 + (apx != nullptr ? 16 : 0)) NOT_AMD64(8);
   int n = continuation;
@@ -680,10 +685,12 @@ void os::print_register_info(outputStream *st, const void *context, int& continu
 #endif // AMD64
       }
 # undef CASE_PRINT_REG
+#ifdef AMD64
     } else {
       // APX extended general purpose registers (R16-R31)
       st->print("R%d=", n);
       print_location(st, apx->regs[n - 16]);
+#endif
     }
     ++n;
   }

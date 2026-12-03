@@ -292,7 +292,9 @@ ifeq ($(FREETYPE_TO_USE), bundled)
       CFLAGS_windows := -DDLL_EXPORT, \
       EXTRA_HEADER_DIRS := java.base:libjava libfreetype/include, \
       DISABLED_WARNINGS_microsoft := 4267 4244 4996, \
+      DISABLED_WARNINGS_microsoft_ttgxvar.c := $(if $(filter x86, $(OPENJDK_TARGET_CPU)), 4018), \
       DISABLED_WARNINGS_gcc := dangling-pointer stringop-overflow, \
+      DISABLED_WARNINGS_gcc_ttgxvar.c := sign-compare, \
   ))
 
   TARGETS += $(BUILD_LIBFREETYPE)

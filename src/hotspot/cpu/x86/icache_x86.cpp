@@ -81,9 +81,17 @@ void ICacheStubGenerator::generate_icache_flush(ICache::flush_icache_stub_t* flu
 
   address start = __ pc();
 
+#ifdef _LP64
   const Register addr  = c_rarg0;
   const Register lines = c_rarg1;
   const Register magic = c_rarg2;
+#else
+  const Register addr = rax;
+  const Register lines = rcx;
+  const Address magic(rsp, 3 * wordSize);
+  __ movptr(addr, Address(rsp, wordSize));
+  __ movl(lines, Address(rsp, 2 * wordSize));
+#endif
 
   Label flush_line, done;
 
@@ -114,8 +122,8 @@ void ICacheStubGenerator::generate_icache_flush(ICache::flush_icache_stub_t* flu
 void ICache::initialize(int phase) {
   switch (phase) {
     case 1: {
-      // Initial phase, we assume only CLFLUSH is available.
-      IntFlagSetting fs(X86ICacheSync, 1);
+      // CPUID is available on IA-32 before CPU feature detection.
+      IntFlagSetting fs(X86ICacheSync, LP64_ONLY(1) NOT_LP64(4));
       AbstractICache::initialize(phase);
       break;
     }

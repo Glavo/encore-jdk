@@ -485,6 +485,19 @@ void LIR_Assembler::emit_call(LIR_OpJavaCall* op) {
   if (op->is_method_handle_invoke()) {
     compilation()->set_has_method_handle_invokes(true);
   }
+
+#if defined(IA32) && defined(COMPILER2)
+  // C2 leave fpu stack dirty clean it
+  if (UseSSE < 2 && !CompilerConfig::is_c1_only_no_jvmci()) {
+    int i;
+    for ( i = 1; i <= 7 ; i++ ) {
+      ffree(i);
+    }
+    if (!op->result_opr()->is_float_kind()) {
+      ffree(0);
+    }
+  }
+#endif // IA32 && COMPILER2
 }
 
 
@@ -501,10 +514,16 @@ void LIR_Assembler::emit_op1(LIR_Op1* op) {
         volatile_move_op(op->in_opr(), op->result_opr(), op->type(), op->info());
       } else {
         move_op(op->in_opr(), op->result_opr(), op->type(),
-                op->patch_code(), op->info(),
+                op->patch_code(), op->info(), X86_ONLY(op->pop_fpu_stack() COMMA)
                 op->move_kind() == lir_move_wide);
       }
       break;
+
+    case lir_roundfp: {
+      LIR_OpRoundFP* round_op = op->as_OpRoundFP();
+      roundfp_op(round_op->in_opr(), round_op->tmp(), round_op->result_opr(), round_op->pop_fpu_stack());
+      break;
+    }
 
     case lir_abs:
     case lir_sqrt:
@@ -704,12 +723,13 @@ void LIR_Assembler::emit_op2(LIR_Op2* op) {
     case lir_mul:
     case lir_div:
     case lir_rem:
+      assert(op->fpu_pop_count() < 2, "");
       arith_op(
         op->code(),
         op->in_opr1(),
         op->in_opr2(),
         op->result_opr(),
-        op->info());
+        op->info() X86_ONLY(COMMA op->fpu_pop_count() == 1));
       break;
 
     case lir_logic_and:
@@ -754,16 +774,26 @@ void LIR_Assembler::build_frame() {
 }
 
 
-void LIR_Assembler::move_op(LIR_Opr src, LIR_Opr dest, BasicType type, LIR_PatchCode patch_code, CodeEmitInfo* info, bool wide) {
+void LIR_Assembler::roundfp_op(LIR_Opr src, LIR_Opr tmp, LIR_Opr dest, bool pop_fpu_stack) {
+  assert(strict_fp_requires_explicit_rounding, "not required");
+  assert((src->is_single_fpu() && dest->is_single_stack()) ||
+         (src->is_double_fpu() && dest->is_double_stack()),
+         "round_fp: rounds register -> stack location");
+
+  reg2stack(src, dest, src->type() X86_ONLY(COMMA pop_fpu_stack));
+}
+
+
+void LIR_Assembler::move_op(LIR_Opr src, LIR_Opr dest, BasicType type, LIR_PatchCode patch_code, CodeEmitInfo* info, X86_ONLY(bool pop_fpu_stack COMMA) bool wide) {
   if (src->is_register()) {
     if (dest->is_register()) {
       assert(patch_code == lir_patch_none && info == nullptr, "no patching and info allowed here");
       reg2reg(src,  dest);
     } else if (dest->is_stack()) {
       assert(patch_code == lir_patch_none && info == nullptr, "no patching and info allowed here");
-      reg2stack(src, dest, type);
+      reg2stack(src, dest, type X86_ONLY(COMMA pop_fpu_stack));
     } else if (dest->is_address()) {
-      reg2mem(src, dest, type, patch_code, info, wide);
+      reg2mem(src, dest, type, patch_code, info, X86_ONLY(pop_fpu_stack COMMA) wide);
     } else {
       ShouldNotReachHere();
     }

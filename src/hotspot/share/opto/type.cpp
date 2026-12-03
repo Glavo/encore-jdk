@@ -2042,14 +2042,14 @@ const TypeLong *TypeLong::make( jlong lo ) {
 }
 
 static int normalize_long_widen( jlong lo, jlong hi, int w ) {
-  // Certain normalizations keep us sane when comparing types.
-  // The 'SMALLINT' covers constants.
-  if (lo <= hi) {
-    if (((julong)hi - lo) <= SMALLINT)   w = Type::WidenMin;
-    if (((julong)hi - lo) >= max_julong) w = Type::WidenMax; // TypeLong::LONG
-  } else {
-    if (((julong)lo - hi) <= SMALLINT)   w = Type::WidenMin;
-    if (((julong)lo - hi) >= max_julong) w = Type::WidenMin; // dual TypeLong::LONG
+  const jlong lower = MIN2(lo, hi);
+  const jlong upper = MAX2(lo, hi);
+  // Compare endpoints directly. A range can span the entire unsigned 64-bit domain.
+  if (lower > max_jlong - SMALLINT || upper <= lower + SMALLINT) {
+    return Type::WidenMin;
+  }
+  if (lower == min_jlong && upper == max_jlong) {
+    return lo <= hi ? Type::WidenMax : Type::WidenMin;
   }
   return w;
 }

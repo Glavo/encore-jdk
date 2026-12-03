@@ -704,21 +704,16 @@ AC_DEFUN([FLAGS_SETUP_CFLAGS_CPU_DEP],
   # CFLAGS PER CPU
   if test "x$TOOLCHAIN_TYPE" = xgcc || test "x$TOOLCHAIN_TYPE" = xclang; then
     # COMMON to gcc and clang
-    AC_MSG_CHECKING([if $1 is x86])
     if test "x$FLAGS_CPU" = xx86; then
-      AC_MSG_RESULT([yes])
-      AC_MSG_CHECKING([if control flow protection is enabled by additional compiler flags])
-      if echo "${EXTRA_CFLAGS}${EXTRA_CXXFLAGS}${EXTRA_ASFLAGS}" | ${GREP} -q 'fcf-protection' ; then
-        # cf-protection requires CMOV and thus i686
-        $1_CFLAGS_CPU="-march=i686"
-        AC_MSG_RESULT([yes, forcing ${$1_CFLAGS_CPU}])
-      else
-        # Force compatibility with i586 on 32 bit intel platforms.
-        $1_CFLAGS_CPU="-march=i586"
-        AC_MSG_RESULT([no, forcing ${$1_CFLAGS_CPU}])
+      $1_CFLAGS_CPU="-march=i686 -msse2"
+      if test "x$FLAGS_OS" = xlinux; then
+        # IA-32 interpreter stubs may enter the VM with only word alignment.
+        if test "x$TOOLCHAIN_TYPE" = xgcc; then
+          $1_CFLAGS_CPU_JVM="-mincoming-stack-boundary=2"
+        else
+          $1_CFLAGS_CPU_JVM="-mstackrealign"
+        fi
       fi
-    else
-      AC_MSG_RESULT([no])
     fi
   fi
 
@@ -777,7 +772,7 @@ AC_DEFUN([FLAGS_SETUP_CFLAGS_CPU_DEP],
 
   elif test "x$TOOLCHAIN_TYPE" = xmicrosoft; then
     if test "x$FLAGS_CPU" = xx86; then
-      $1_CFLAGS_CPU_JVM="-arch:IA32"
+      $1_CFLAGS_CPU="-arch:SSE2"
     elif test "x$OPENJDK_TARGET_CPU" = xx86_64; then
       if test "x$DEBUG_LEVEL" != xrelease; then
         # NOTE: This is probably redundant; -homeparams is default on

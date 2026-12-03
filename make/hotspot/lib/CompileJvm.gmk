@@ -163,6 +163,20 @@ ifeq ($(call isTargetOs, windows), true)
   endif
 
   JVM_LDFLAGS += -def:$(WIN_EXPORT_FILE)
+  ifeq ($(call isTargetCpu, x86), true)
+    # Keep the public names used by GetProcAddress alongside the stdcall exports.
+    JVM_LDFLAGS += \
+        -export:JNI_CreateJavaVM=_JNI_CreateJavaVM@12 \
+        -export:JNI_GetCreatedJavaVMs=_JNI_GetCreatedJavaVMs@12 \
+        -export:JNI_GetDefaultJavaVMInitArgs=_JNI_GetDefaultJavaVMInitArgs@4 \
+        -export:JVM_FindClassFromBootLoader=_JVM_FindClassFromBootLoader@8 \
+        -export:JVM_InitAgentProperties=_JVM_InitAgentProperties@8 \
+        -export:JVM_IsForeignLinkerSupported=_JVM_IsForeignLinkerSupported@0
+    ifeq ($(call check-jvm-feature, services), true)
+      JVM_LDFLAGS += -export:JVM_EnqueueOperation=_JVM_EnqueueOperation@20 \
+          -export:JVM_EnqueueOperation_v2=_JVM_EnqueueOperation_v2@4
+    endif
+  endif
 endif
 
 ifeq ($(call isTargetOs, linux), true)

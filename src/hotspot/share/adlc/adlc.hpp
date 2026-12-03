@@ -50,7 +50,7 @@ using namespace std;
 #ifdef _WIN64
 typedef __int64 intptr_t;
 #else
-#error "Unsupported platform"
+typedef int intptr_t;
 #endif
 #define _INTPTR_T_DEFINED
 #endif
@@ -59,7 +59,7 @@ typedef __int64 intptr_t;
 #ifdef _WIN64
 typedef unsigned __int64 uintptr_t;
 #else
-#error "Unsupported platform"
+typedef unsigned int uintptr_t;
 #endif
 #define _UINTPTR_T_DEFINED
 #endif

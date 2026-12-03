@@ -49,6 +49,9 @@ public:
 
   // Machine-dependent definitions
 #include CPU_HEADER(matcher)
+#ifndef X86
+  static constexpr bool strict_fp_requires_explicit_rounding = false;
+#endif
 
   // State and MStack class used in xform() and find_shared() iterative methods.
   enum Node_State { Pre_Visit,  // node has to be pre-visited

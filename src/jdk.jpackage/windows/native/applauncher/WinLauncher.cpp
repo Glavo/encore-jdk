@@ -362,13 +362,13 @@ void launchApp() {
 
 #ifndef JP_LAUNCHERW
 
-int wmain() {
+int __cdecl  wmain() {
     return app::launch(std::nothrow, launchApp);
 }
 
 #else
 
-int wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
+int __stdcall wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     return app::wlaunch(std::nothrow, launchApp);
 }
 

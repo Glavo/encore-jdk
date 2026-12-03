@@ -160,7 +160,11 @@ void AwtDebugSupport::AssertCallback(const char * expr, const char * file, int l
 
     // if clicked Yes, break into the debugger
     if ( ret == IDYES ) {
-        DebugBreak();
+        # if defined(_M_IX86)
+            _asm { int 3 };
+        # else
+            DebugBreak();
+        # endif
     }
     // otherwise, try to continue execution
 }

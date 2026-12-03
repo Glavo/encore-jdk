@@ -24,6 +24,7 @@
 #include "cds/cds_globals.hpp"
 #include "cds/cdsConfig.hpp"
 #include "jni.h"
+#include "jvm.h"
 #include "jvm_io.h"
 #include "jvmtifiles/jvmtiEnv.hpp"
 #include "prims/jvmtiAgent.hpp"
@@ -265,10 +266,10 @@ static void assert_preload(const JvmtiAgent* agent) {
 // For statically linked agents we can't rely on os_lib == nullptr because
 // statically linked agents could have a handle of RTLD_DEFAULT which == 0 on some platforms.
 // If this function returns true, then agent->is_static_lib() && agent->is_loaded().
-static bool load_agent_from_executable(JvmtiAgent* agent, const char* on_load_symbol) {
+static bool load_agent_from_executable(JvmtiAgent* agent, const char* on_load_symbols[], size_t num_symbol_entries) {
   DEBUG_ONLY(assert_preload(agent);)
-  assert(on_load_symbol != nullptr, "invariant");
-  return os::find_builtin_agent(agent, on_load_symbol);
+  assert(on_load_symbols != nullptr, "invariant");
+  return os::find_builtin_agent(agent, &on_load_symbols[0], num_symbol_entries);
 }
 
 // Load the library from the absolute path of the agent, if available.
@@ -318,11 +319,11 @@ extern "C" {
 }
 
 // Find the OnLoad entry point for -agentlib:  -agentpath:   -Xrun agents.
-static OnLoadEntry_t lookup_On_Load_entry_point(JvmtiAgent* agent, const char* on_load_symbol,
+static OnLoadEntry_t lookup_On_Load_entry_point(JvmtiAgent* agent, const char* on_load_symbols[], size_t num_symbol_entries,
                                                 bool vm_exit_on_error) {
   assert(agent != nullptr, "invariant");
   if (!agent->is_loaded()) {
-    if (!load_agent_from_executable(agent, on_load_symbol)) {
+    if (!load_agent_from_executable(agent, on_load_symbols, num_symbol_entries)) {
       void* const library = load_library(agent, vm_exit_on_error);
       assert(library != nullptr || !vm_exit_on_error, "invariant");
       if (library != nullptr) {
@@ -337,15 +338,17 @@ static OnLoadEntry_t lookup_On_Load_entry_point(JvmtiAgent* agent, const char* o
   }
   assert(agent->is_loaded(), "invariant");
   // Find the OnLoad function.
-  return CAST_TO_FN_PTR(OnLoadEntry_t, os::find_agent_function(agent, false, on_load_symbol));
+  return CAST_TO_FN_PTR(OnLoadEntry_t, os::find_agent_function(agent, false, on_load_symbols, num_symbol_entries));
 }
 
 static OnLoadEntry_t lookup_JVM_OnLoad_entry_point(JvmtiAgent* lib, bool vm_exit_on_error) {
-  return lookup_On_Load_entry_point(lib, "JVM_OnLoad", vm_exit_on_error);
+  const char* symbols[] = JVM_ONLOAD_SYMBOLS;
+  return lookup_On_Load_entry_point(lib, symbols, ARRAY_SIZE(symbols), vm_exit_on_error);
 }
 
 static OnLoadEntry_t lookup_Agent_OnLoad_entry_point(JvmtiAgent* agent, bool vm_exit_on_error) {
-  return lookup_On_Load_entry_point(agent, "Agent_OnLoad", vm_exit_on_error);
+  const char* symbols[] = AGENT_ONLOAD_SYMBOLS;
+  return lookup_On_Load_entry_point(agent, symbols, ARRAY_SIZE(symbols), vm_exit_on_error);
 }
 
 void JvmtiAgent::convert_xrun_agent() {
@@ -500,10 +503,11 @@ static bool invoke_Agent_OnAttach(JvmtiAgent* agent, outputStream* st) {
   assert(agent->is_dynamic(), "invariant");
   assert(st != nullptr, "invariant");
   assert(JvmtiEnvBase::get_phase() == JVMTI_PHASE_LIVE, "not in live phase!");
-  const char* on_attach_symbol = "Agent_OnAttach";
+  const char* on_attach_symbols[] = AGENT_ONATTACH_SYMBOLS;
+  const size_t num_symbol_entries = ARRAY_SIZE(on_attach_symbols);
   void* library = nullptr;
   bool previously_loaded;
-  if (load_agent_from_executable(agent, on_attach_symbol)) {
+  if (load_agent_from_executable(agent, &on_attach_symbols[0], num_symbol_entries)) {
     previously_loaded = JvmtiAgentList::is_static_lib_loaded(agent->name());
   } else {
     library = load_library(agent, /* vm_exit_on_error */ false);
@@ -531,10 +535,10 @@ static bool invoke_Agent_OnAttach(JvmtiAgent* agent, outputStream* st) {
   assert(agent->is_loaded(), "invariant");
   // The library was loaded so we attempt to lookup and invoke the Agent_OnAttach function.
   OnAttachEntry_t on_attach_entry = CAST_TO_FN_PTR(OnAttachEntry_t,
-                                                   os::find_agent_function(agent, false, on_attach_symbol));
+                                                   os::find_agent_function(agent, false, &on_attach_symbols[0], num_symbol_entries));
 
   if (on_attach_entry == nullptr) {
-    st->print_cr("%s is not available in %s", on_attach_symbol, agent->name());
+    st->print_cr("%s is not available in %s", on_attach_symbols[0], agent->name());
     unload_library(agent, library);
     return false;
   }
@@ -639,10 +643,10 @@ extern "C" {
 }
 
 void JvmtiAgent::unload() {
-  const char* on_unload_symbol = "Agent_OnUnload";
+  const char* on_unload_symbols[] = AGENT_ONUNLOAD_SYMBOLS;
   // Find the Agent_OnUnload function.
   Agent_OnUnload_t unload_entry = CAST_TO_FN_PTR(Agent_OnUnload_t,
-                                                 os::find_agent_function(this, false, on_unload_symbol));
+                                                 os::find_agent_function(this, false, &on_unload_symbols[0], ARRAY_SIZE(on_unload_symbols)));
   if (unload_entry != nullptr) {
     // Invoke the Agent_OnUnload function
     JavaThread* thread = JavaThread::current();

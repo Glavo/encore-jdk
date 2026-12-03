@@ -49,12 +49,7 @@
 #define _USE_MATH_DEFINES
 # include <math.h>
 
-// Only 64-bit Windows is supported
-#ifndef _LP64
-#error unsupported platform
-#endif
-
-typedef int64_t ssize_t;
+typedef intptr_t ssize_t;
 
 // Non-standard stdlib-like stuff:
 inline int strcasecmp(const char *s1, const char *s2) { return _stricmp(s1,s2); }
@@ -100,8 +95,13 @@ inline int g_isfinite(jdouble f)                 { return _finite(f); }
 #endif
 
 #ifndef SSIZE_MAX
+#ifdef _LP64
 #define SSIZE_MIN LLONG_MIN
 #define SSIZE_MAX LLONG_MAX
+#else
+#define SSIZE_MIN INT_MIN
+#define SSIZE_MAX INT_MAX
+#endif
 #endif // SSIZE_MAX missing
 
 #endif // SHARE_UTILITIES_GLOBALDEFINITIONS_VISCPP_HPP

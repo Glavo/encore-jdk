@@ -175,7 +175,8 @@ public:
     INDENT_BY(57);
     st->print("%s-%s", mapping_info._state_buffer.base(), mapping_info._type_buffer.base());
     INDENT_BY(63);
-    st->print("%#11llx", reinterpret_cast<const unsigned long long>(mem_info.BaseAddress) - reinterpret_cast<const unsigned long long>(mem_info.AllocationBase));
+    st->print("%#11" PRIxPTR, reinterpret_cast<uintptr_t>(mem_info.BaseAddress) -
+                             reinterpret_cast<uintptr_t>(mem_info.AllocationBase));
     INDENT_BY(72);
     if (_session.print_nmt_info_for_region(mem_info.BaseAddress, static_cast<const char*>(mem_info.BaseAddress) + mem_info.RegionSize)) {
       st->print(" ");
@@ -245,7 +246,11 @@ void MemMapPrinter::pd_print_all_mappings(const MappingPrintSession& session) {
       printer.print_single_mapping(mem_info, mapping_info);
       summary.add_mapping(mem_info, mapping_info);
     }
-    ptr += mem_info.RegionSize;
+    uintptr_t base = reinterpret_cast<uintptr_t>(mem_info.BaseAddress);
+    if (mem_info.RegionSize > UINTPTR_MAX - base) {
+      break;
+    }
+    ptr = reinterpret_cast<char*>(base + mem_info.RegionSize);
     ::memset(&mem_info, 0, sizeof(mem_info));
   }
   st->cr();

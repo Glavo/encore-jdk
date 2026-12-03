@@ -64,34 +64,46 @@ static jboolean initIDs(JNIEnv *env)
  */
 static void *findJniFunction(JNIEnv *env, void *handle,
                                     const char *cname, jboolean isLoad) {
-    const char *sym;
-    void *entryName = NULL;
-    char *jniFunctionName;
-    size_t len;
+    const char *const onLoadSymbols[] = JNI_ONLOAD_SYMBOLS;
+    const char *const onUnloadSymbols[] = JNI_ONUNLOAD_SYMBOLS;
+    const char *const *symbols = isLoad ? onLoadSymbols : onUnloadSymbols;
+    size_t count = isLoad ? sizeof(onLoadSymbols) / sizeof(onLoadSymbols[0])
+                          : sizeof(onUnloadSymbols) / sizeof(onUnloadSymbols[0]);
 
-    // Check for JNI_On(Un)Load<_libname> function
-    sym = isLoad ? "JNI_OnLoad" : "JNI_OnUnload";
-
-    // sym + '_' + cname + '\0'
-    if ((len = strlen(sym) + (cname != NULL ? (strlen(cname) + 1) : 0) + 1) >
-        FILENAME_MAX) {
-        goto done;
+    for (size_t i = 0; i < count; i++) {
+        const char *symbol = symbols[i];
+        if (cname == NULL) {
+            void *entry = JVM_FindLibraryEntry(handle, symbol);
+            if (entry != NULL) {
+                return entry;
+            }
+        } else {
+            // Insert the library name before a Win32 stdcall suffix, if present.
+            const char *suffix = strchr(symbol, '@');
+            size_t prefixLength = suffix == NULL ? strlen(symbol) : (size_t)(suffix - symbol);
+            size_t len = strlen(symbol) + strlen(cname) + 2;
+            if (len > FILENAME_MAX) {
+                continue;
+            }
+            char *name = malloc(len);
+            if (name == NULL) {
+                JNU_ThrowOutOfMemoryError(env, NULL);
+                return NULL;
+            }
+            memcpy(name, symbol, prefixLength);
+            name[prefixLength] = '_';
+            strcpy(name + prefixLength + 1, cname);
+            if (suffix != NULL) {
+                strcat(name, suffix);
+            }
+            void *entry = JVM_FindLibraryEntry(handle, name);
+            free(name);
+            if (entry != NULL) {
+                return entry;
+            }
+        }
     }
-    jniFunctionName = malloc(len);
-    if (jniFunctionName == NULL) {
-        JNU_ThrowOutOfMemoryError(env, NULL);
-        goto done;
-    }
-    strcpy(jniFunctionName, sym);
-    if (cname != NULL) {
-        strcat(jniFunctionName, "_");
-        strcat(jniFunctionName, cname);
-    }
-    entryName = JVM_FindLibraryEntry(handle, jniFunctionName);
-    free(jniFunctionName);
-
- done:
-    return entryName;
+    return NULL;
 }
 
 /*

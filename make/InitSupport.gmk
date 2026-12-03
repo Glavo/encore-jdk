@@ -178,9 +178,9 @@ define PrintFailureReports
 	      $(foreach logfile, $(sort $(wildcard $(MAKESUPPORT_OUTPUTDIR)/failure-logs/*.log)), \
 	          $(ECHO) "* For target $(notdir $(basename $(logfile))):" ; \
 	          $(if $(filter all, $(LOG_REPORT)), \
-	            $(GREP) -v -e "^Note: including file:" <  $(logfile) || true ; \
+	            LC_ALL=C $(GREP) -a -v -e "^$(if $(MSVC_SHOWINCLUDES_PREFIX),$(MSVC_SHOWINCLUDES_PREFIX),Note: including file:)" <  $(logfile) || true ; \
 	          , \
-	            ($(GREP) -v -e "^Note: including file:" <  $(logfile) || true) | $(HEAD) -n 15 ; \
+	            (LC_ALL=C $(GREP) -a -v -e "^$(if $(MSVC_SHOWINCLUDES_PREFIX),$(MSVC_SHOWINCLUDES_PREFIX),Note: including file:)" <  $(logfile) || true) | $(HEAD) -n 15 ; \
 	            if test `$(WC) -l < $(logfile)` -gt 15; then \
 	              $(ECHO) "   ... (rest of output omitted)" ; \
 	            fi ; \

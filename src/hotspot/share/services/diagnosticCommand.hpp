@@ -838,7 +838,7 @@ public:
   virtual void execute(DCmdSource source, TRAPS);
 };
 
-#if defined(LINUX) || defined(_WIN64) || defined(__APPLE__)
+#if defined(LINUX) || defined(_WIN32) || defined(__APPLE__)
 
 class SystemMapDCmd : public DCmd {
 public:

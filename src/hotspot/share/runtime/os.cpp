@@ -553,35 +553,49 @@ void* os::native_java_library() {
  * executable if agent_lib->is_static_lib() == true or in the shared library
  * referenced by 'handle'.
  */
-void* os::find_agent_function(JvmtiAgent *agent_lib, bool check_lib, const char *sym) {
+void* os::find_agent_function(JvmtiAgent *agent_lib, bool check_lib,
+                              const char *syms[], size_t syms_len) {
   assert(agent_lib != nullptr, "sanity check");
+  const char *lib_name;
   void *handle = agent_lib->os_lib();
   void *entryName = nullptr;
+  char *agent_function_name;
+  size_t i;
 
   // If checking then use the agent name otherwise test is_static_lib() to
   // see how to process this lookup
-  const char *lib_name = ((check_lib || agent_lib->is_static_lib()) ? agent_lib->name() : nullptr);
-
-  char* agent_function_name = build_agent_function_name(sym, lib_name, agent_lib->is_absolute_path());
-  if (agent_function_name != nullptr) {
+  lib_name = ((check_lib || agent_lib->is_static_lib()) ? agent_lib->name() : nullptr);
+  for (i = 0; i < syms_len; i++) {
+    agent_function_name = build_agent_function_name(syms[i], lib_name, agent_lib->is_absolute_path());
+    if (agent_function_name == nullptr) {
+      break;
+    }
     entryName = dll_lookup(handle, agent_function_name);
     FREE_C_HEAP_ARRAY(char, agent_function_name);
+    if (entryName != nullptr) {
+      break;
+    }
   }
   return entryName;
 }
 
 // See if the passed in agent is statically linked into the VM image.
-bool os::find_builtin_agent(JvmtiAgent* agent, const char* sym) {
+bool os::find_builtin_agent(JvmtiAgent* agent, const char *syms[],
+                            size_t syms_len) {
+  void *ret;
+  void *proc_handle;
+  void *save_handle;
+
   assert(agent != nullptr, "sanity check");
   if (agent->name() == nullptr) {
     return false;
   }
-  void* proc_handle = get_default_process_handle();
+  proc_handle = get_default_process_handle();
   // Check for Agent_OnLoad/Attach_lib_name function
-  void* save_handle = agent->os_lib();
+  save_handle = agent->os_lib();
   // We want to look in this process' symbol table.
   agent->set_os_lib(proc_handle);
-  void* ret = find_agent_function(agent, true, sym);
+  ret = find_agent_function(agent, true, syms, syms_len);
   if (ret != nullptr) {
     // Found an entry point like Agent_OnLoad_lib_name so we have a static agent
     agent->set_static_lib();
@@ -2638,8 +2652,14 @@ char* os::build_agent_function_name(const char *sym_name, const char *lib_name,
 
   strcpy(agent_entry_name, sym_name);
   if (lib_name != nullptr) {
-    strcat(agent_entry_name, "_");
-    strncat(agent_entry_name, lib_name, name_len);
+    // Win32 stdcall appends the argument byte count after the full symbol.
+    char* suffix = strchr(agent_entry_name, '@');
+    if (suffix == nullptr) {
+      suffix = agent_entry_name + strlen(agent_entry_name);
+    }
+    memmove(suffix + 1 + name_len, suffix, strlen(suffix) + 1);
+    *suffix = '_';
+    memcpy(suffix + 1, lib_name, name_len);
   }
   return agent_entry_name;
 }

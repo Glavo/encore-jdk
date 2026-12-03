@@ -44,6 +44,7 @@ class G1BarrierSetAssembler: public ModRefBarrierSetAssembler {
   void g1_write_barrier_pre(MacroAssembler* masm,
                             Register obj,
                             Register pre_val,
+                            Register thread,
                             Register tmp,
                             bool tosca_live,
                             bool expand_call);
@@ -51,6 +52,7 @@ class G1BarrierSetAssembler: public ModRefBarrierSetAssembler {
   void g1_write_barrier_post(MacroAssembler* masm,
                              Register store_addr,
                              Register new_val,
+                             Register thread,
                              Register tmp,
                              Register tmp2);
 
@@ -65,12 +67,13 @@ class G1BarrierSetAssembler: public ModRefBarrierSetAssembler {
   void generate_c1_post_barrier_runtime_stub(StubAssembler* sasm);
 
   virtual void load_at(MacroAssembler* masm, DecoratorSet decorators, BasicType type,
-                       Register dst, Address src, Register tmp1);
+                       Register dst, Address src, Register tmp1, Register tmp_thread);
 
 #ifdef COMPILER2
   void g1_write_barrier_pre_c2(MacroAssembler* masm,
                                Register obj,
                                Register pre_val,
+                               Register thread,
                                Register tmp,
                                G1PreBarrierStubC2* c2_stub);
   void generate_c2_pre_barrier_stub(MacroAssembler* masm,
@@ -78,6 +81,7 @@ class G1BarrierSetAssembler: public ModRefBarrierSetAssembler {
   void g1_write_barrier_post_c2(MacroAssembler* masm,
                                 Register store_addr,
                                 Register new_val,
+                                Register thread,
                                 Register tmp,
                                 Register tmp2,
                                 G1PostBarrierStubC2* c2_stub);

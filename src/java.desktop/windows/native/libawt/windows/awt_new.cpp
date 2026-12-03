@@ -217,7 +217,7 @@ void *safe_Realloc_outofmem(void *memblock, size_t size, const char *file,
     return safe_Realloc(memblock, size);
 }
 
-void * operator new(size_t size, const char *file, int line) {
+void * CDECL operator new(size_t size, const char *file, int line) {
     rand_alloc_fail(file, line);
     return operator new(size);
 }

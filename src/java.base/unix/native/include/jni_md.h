@@ -52,6 +52,8 @@
   #define JNIIMPORT
 #endif
 
+#define JNICALL
+
 typedef int jint;
 #ifdef _LP64
 typedef long jlong;

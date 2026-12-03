@@ -55,11 +55,18 @@ static inline void patch_return_pc_with_preempt_stub(frame& f) {
 }
 
 inline int ContinuationHelper::frame_align_words(int size) {
+#ifdef _LP64
   return size & 1;
+#else
+  return 0;
+#endif
 }
 
 inline intptr_t* ContinuationHelper::frame_align_pointer(intptr_t* sp) {
-  return align_down(sp, frame::frame_alignment);
+#ifdef _LP64
+  sp = align_down(sp, frame::frame_alignment);
+#endif
+  return sp;
 }
 
 template<typename FKind>

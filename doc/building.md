@@ -153,10 +153,18 @@ At a minimum, a machine with 2-4 cores is advisable, as well as 2-4 GB of RAM.
 (The more cores to use, the more memory you need.) At least 6 GB of free disk
 space is required.
 
-Even for 32-bit builds, it is recommended to use a 64-bit build machine, and
-instead create a 32-bit target using `--with-target-bits=32`.
+To build a 32-bit Server VM on Linux or Windows, use an x64 host with a 32-bit
+target toolchain. On Linux, install the multilib compiler and the 32-bit versions
+of the JDK's native library dependencies. On Windows, install the x86 MSVC tools.
 
-Note: The 32-bit x86 port is deprecated and may be removed in a future release.
+```
+bash configure --with-conf-name=x86-server --with-target-bits=32 --with-jvm-variants=server
+make CONF=x86-server images
+```
+
+The resulting JDK is in `build/x86-server/images/jdk` and requires i686 with SSE2.
+The x86 Server VM includes C1 and C2. G1 is unavailable with C2 on x86
+because this port does not implement G1 late barrier expansion.
 
 ### Building on aarch64
 

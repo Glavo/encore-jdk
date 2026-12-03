@@ -73,7 +73,8 @@ public:
                        BasicType type,
                        Register dst,
                        Address src,
-                       Register tmp1);
+                       Register tmp1,
+                       Register tmp_thread);
 
   virtual void store_at(MacroAssembler* masm,
                         DecoratorSet decorators,

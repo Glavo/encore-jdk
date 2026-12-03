@@ -129,7 +129,7 @@ static FILETIME process_kernel_time;
 #elif defined(_M_AMD64)
   #define __CPU__ amd64
 #else
-  #error "Unknown CPU"
+  #define __CPU__ i486
 #endif
 
 #if defined(USE_VECTORED_EXCEPTION_HANDLING)
@@ -286,6 +286,11 @@ void os::run_periodic_checks(outputStream* st) {
   return;
 }
 
+#ifndef _WIN64
+// previous UnhandledExceptionFilter, if there is one
+static LPTOP_LEVEL_EXCEPTION_FILTER prev_uef_handler = nullptr;
+#endif
+
 static LONG WINAPI Uncaught_Exception_Handler(struct _EXCEPTION_POINTERS* exceptionInfo);
 
 #define JVM_LIB_NAME "jvm.dll"
@@ -412,6 +417,11 @@ void os::init_system_properties_values() {
   #undef BIN_DIR
   #undef PACKAGE_DIR
 
+#ifndef _WIN64
+  // set our UnhandledExceptionFilter and save any previous one
+  prev_uef_handler = SetUnhandledExceptionFilter(Uncaught_Exception_Handler);
+#endif
+
   // Done
   return;
 }
@@ -525,7 +535,7 @@ LONG WINAPI topLevelExceptionFilter(struct _EXCEPTION_POINTERS* exceptionInfo);
 
 // Thread start routine for all newly created threads.
 // Called with the associated Thread* as the argument.
-static unsigned thread_native_entry(void* t) {
+static unsigned __stdcall thread_native_entry(void* t) {
   Thread* thread = static_cast<Thread*>(t);
 
   thread->record_stack_base_and_size();
@@ -918,7 +928,12 @@ bool os::has_allocatable_memory_limit(size_t* limit) {
   MEMORYSTATUSEX ms;
   ms.dwLength = sizeof(ms);
   GlobalMemoryStatusEx(&ms);
+#ifdef _LP64
   *limit = (size_t)ms.ullAvailVirtual;
+#else
+  // Limit to 1400m because of the 2gb address space wall
+  *limit = (size_t)MIN2((DWORDLONG)(1400*M), ms.ullAvailVirtual);
+#endif
   return true;
 }
 
@@ -1589,7 +1604,7 @@ void os::prepare_native_symbols() {
 
 //-----------------------------------------------------------
 // Helper functions for fatal error handler
-
+#ifdef _WIN64
 // Helper routine which returns true if address in
 // within the NTDLL address space.
 //
@@ -1611,6 +1626,7 @@ static bool _addr_in_ntdll(address addr) {
     return false;
   }
 }
+#endif
 
 struct _modinfo {
   address addr;
@@ -1790,6 +1806,7 @@ void * os::dll_load(const char *name, char *ebuf, int ebuflen) {
   } arch_t;
 
   static const arch_t arch_array[] = {
+    {IMAGE_FILE_MACHINE_I386,      (char*)"IA 32"},
     {IMAGE_FILE_MACHINE_AMD64,     (char*)"AMD 64"},
     {IMAGE_FILE_MACHINE_ARM64,     (char*)"ARM 64"}
   };
@@ -1797,9 +1814,11 @@ void * os::dll_load(const char *name, char *ebuf, int ebuflen) {
   static const uint16_t running_arch = IMAGE_FILE_MACHINE_ARM64;
 #elif (defined _M_AMD64)
   static const uint16_t running_arch = IMAGE_FILE_MACHINE_AMD64;
+#elif (defined _M_IX86)
+  static const uint16_t running_arch = IMAGE_FILE_MACHINE_I386;
 #else
   #error Method os::dll_load requires that one of following \
-         is defined :_M_AMD64 or _M_ARM64
+         is defined :_M_AMD64 or _M_IX86 or _M_ARM64
 #endif
 
 
@@ -2139,6 +2158,13 @@ void os::print_memory_info(outputStream* st) {
              (int64_t) ms.ullTotalPageFile >> 20);
     st->print("(AvailPageFile size " INT64_FORMAT "M)",
              (int64_t) ms.ullAvailPageFile >> 20);
+
+    // on 32bit Total/AvailVirtual are interesting (show us how close we get to 2-4 GB per process borders)
+#if defined(_M_IX86)
+    st->print(", user-mode portion of virtual address-space " INT64_FORMAT "M ",
+             (int64_t) ms.ullTotalVirtual >> 20);
+    st->print("(" INT64_FORMAT "M free)", (int64_t) ms.ullAvailVirtual >> 20);
+#endif
   } else {
     st->print(", GlobalMemoryStatusEx did not succeed so we miss some memory values.");
   }
@@ -2258,6 +2284,19 @@ void os::jvm_path(char *buf, jint buflen) {
   saved_jvm_path[MAX_PATH - 1] = '\0';
 }
 
+
+void os::print_jni_name_prefix_on(outputStream* st, int args_size) {
+#ifndef _WIN64
+  st->print("_");
+#endif
+}
+
+
+void os::print_jni_name_suffix_on(outputStream* st, int args_size) {
+#ifndef _WIN64
+  st->print("@%d", args_size  * sizeof(int));
+#endif
+}
 
 // This method is a copy of JDK's sysGetLastErrorString
 // from src/windows/hpi/src/system_md.c
@@ -2483,6 +2522,8 @@ LONG Handle_Exception(struct _EXCEPTION_POINTERS* exceptionInfo,
   #define PC_NAME Pc
 #elif defined(_M_AMD64)
   #define PC_NAME Rip
+#elif defined(_M_IX86)
+  #define PC_NAME Eip
 #else
   #error unknown architecture
 #endif
@@ -2493,7 +2534,7 @@ LONG Handle_Exception(struct _EXCEPTION_POINTERS* exceptionInfo,
   }
 
   // Set pc to handler
-  exceptionInfo->ContextRecord->PC_NAME = (DWORD64)handler;
+  exceptionInfo->ContextRecord->PC_NAME = (DWORD_PTR)handler;
 
   // Continue the execution
   return EXCEPTION_CONTINUE_EXECUTION;
@@ -2606,10 +2647,37 @@ LONG Handle_IDiv_Exception(struct _EXCEPTION_POINTERS* exceptionInfo) {
   ctx->Rdx = (DWORD)0;             // remainder
   // Continue the execution
 #else
-  #error unknown architecture
+  PCONTEXT ctx = exceptionInfo->ContextRecord;
+  address pc = (address)ctx->Eip;
+  guarantee(pc[0] == 0xF7, "not an idiv opcode(0xF7), the actual value = 0x%x", pc[1]);
+  guarantee((pc[1] & ~0x7) == 0xF8, "cannot handle non-register operands, the actual value = 0x%x", pc[1]);
+  guarantee(ctx->Eax == min_jint, "unexpected idiv exception, the actual value = %d while the expected is %d", ctx->Eax, min_jint);
+  // set correct result values and continue after idiv instruction
+  ctx->Eip = (DWORD)pc + 2;        // idiv reg, reg  is 2 bytes
+  ctx->Eax = (DWORD)min_jint;      // result
+  ctx->Edx = (DWORD)0;             // remainder
+  // Continue the execution
 #endif
   return EXCEPTION_CONTINUE_EXECUTION;
 }
+
+#ifndef _WIN64
+static LONG WINAPI Uncaught_Exception_Handler(struct _EXCEPTION_POINTERS* exceptionInfo) {
+  extern bool handle_FLT_exception(struct _EXCEPTION_POINTERS* exceptionInfo);
+  if (handle_FLT_exception(exceptionInfo)) {
+    return EXCEPTION_CONTINUE_EXECUTION;
+  }
+
+  // we only override this on 32 bits, so only check it there
+  if (prev_uef_handler != nullptr) {
+    // We didn't handle this exception so pass it to the previous
+    // UnhandledExceptionFilter.
+    return (prev_uef_handler)(exceptionInfo);
+  }
+
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
 
 static inline void report_error(Thread* t, DWORD exception_code,
                                 address addr, void* siginfo, void* context) {
@@ -2634,21 +2702,27 @@ LONG WINAPI topLevelExceptionFilter(struct _EXCEPTION_POINTERS* exceptionInfo) {
   }
 #elif defined(_M_AMD64)
   address pc = (address) exceptionInfo->ContextRecord->Rip;
+#elif defined(_M_IX86)
+  address pc = (address) exceptionInfo->ContextRecord->Eip;
+#else
+  #error unknown architecture
+#endif
 
+#if defined(_M_AMD64) || defined(_M_IX86)
   if ((exception_code == EXCEPTION_ACCESS_VIOLATION) &&
       VM_Version::is_cpuinfo_segv_addr(pc)) {
     // Verify that OS save/restore AVX registers.
     return Handle_Exception(exceptionInfo, VM_Version::cpuinfo_cont_addr());
   }
 
+#ifdef _M_AMD64
   if ((exception_code == EXCEPTION_ACCESS_VIOLATION) &&
       VM_Version::is_cpuinfo_segv_addr_apx(pc)) {
     // Verify that OS save/restore APX registers.
     VM_Version::clear_apx_test_state();
     return Handle_Exception(exceptionInfo, VM_Version::cpuinfo_cont_addr_apx());
   }
-#else
-  #error unknown architecture
+#endif
 #endif
 
 #ifdef CAN_SHOW_REGISTERS_ON_ASSERT
@@ -2716,6 +2790,7 @@ LONG WINAPI topLevelExceptionFilter(struct _EXCEPTION_POINTERS* exceptionInfo) {
             return Handle_Exception(exceptionInfo, stub);
           }
         }
+#ifdef _WIN64
         // If it's a legal stack address map the entire region in
         if (thread->is_in_usable_stack(addr)) {
           addr = (address)((uintptr_t)addr &
@@ -2724,6 +2799,7 @@ LONG WINAPI topLevelExceptionFilter(struct _EXCEPTION_POINTERS* exceptionInfo) {
                             !ExecMem);
           return EXCEPTION_CONTINUE_EXECUTION;
         }
+#endif
         // Null pointer exception.
         if (MacroAssembler::uses_implicit_null_check((void*)addr)) {
           address stub = SharedRuntime::continuation_for_implicit_exception(thread, pc, SharedRuntime::IMPLICIT_NULL);
@@ -2734,6 +2810,7 @@ LONG WINAPI topLevelExceptionFilter(struct _EXCEPTION_POINTERS* exceptionInfo) {
         return EXCEPTION_CONTINUE_SEARCH;
       }
 
+#ifdef _WIN64
       // Special care for fast JNI field accessors.
       // jni_fast_Get<Primitive>Field can trap at certain pc's if a GC kicks
       // in and the heap gets shrunk before the field access.
@@ -2741,6 +2818,7 @@ LONG WINAPI topLevelExceptionFilter(struct _EXCEPTION_POINTERS* exceptionInfo) {
       if (slowcase_pc != (address)-1) {
         return Handle_Exception(exceptionInfo, slowcase_pc);
       }
+#endif
 
       // Stack overflow or null pointer exception in native code.
       report_error(t, exception_code, pc, exception_record,
@@ -2791,7 +2869,7 @@ LONG WINAPI topLevelExceptionFilter(struct _EXCEPTION_POINTERS* exceptionInfo) {
       } // switch
     }
 
-#if defined(_M_AMD64)
+#if defined(_M_AMD64) || defined(_M_IX86)
     extern bool handle_FLT_exception(struct _EXCEPTION_POINTERS* exceptionInfo);
     if ((in_java || in_native) && handle_FLT_exception(exceptionInfo)) {
       return EXCEPTION_CONTINUE_EXECUTION;
@@ -2812,7 +2890,7 @@ LONG WINAPI topLevelExceptionFilter(struct _EXCEPTION_POINTERS* exceptionInfo) {
           assert(nm->insts_contains_inclusive(pc), "");
           nm->set_original_pc(&fr, pc);
           // Set pc to handler
-          exceptionInfo->ContextRecord->PC_NAME = (DWORD64)deopt;
+          exceptionInfo->ContextRecord->PC_NAME = (DWORD_PTR)deopt;
           return EXCEPTION_CONTINUE_EXECUTION;
         }
       }
@@ -2855,6 +2933,63 @@ LONG WINAPI topLevelUnhandledExceptionFilter(struct _EXCEPTION_POINTERS* excepti
   }
 
   return previousUnhandledExceptionFilter ? previousUnhandledExceptionFilter(exceptionInfo) : EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
+#ifndef _WIN64
+// Special care for fast JNI accessors.
+// jni_fast_Get<Primitive>Field can trap at certain pc's if a GC kicks in and
+// the heap gets shrunk before the field access.
+// Need to install our own structured exception handler since native code may
+// install its own.
+LONG WINAPI fastJNIAccessorExceptionFilter(struct _EXCEPTION_POINTERS* exceptionInfo) {
+  DWORD exception_code = exceptionInfo->ExceptionRecord->ExceptionCode;
+  if (exception_code == EXCEPTION_ACCESS_VIOLATION) {
+    address pc = (address) exceptionInfo->ContextRecord->Eip;
+    address addr = JNI_FastGetField::find_slowcase_pc(pc);
+    if (addr != (address)-1) {
+      return Handle_Exception(exceptionInfo, addr);
+    }
+  }
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+
+#define DEFINE_FAST_GETFIELD(Return, Fieldname, Result)                     \
+  Return JNICALL jni_fast_Get##Result##Field_wrapper(JNIEnv *env,           \
+                                                     jobject obj,           \
+                                                     jfieldID fieldID) {    \
+    __try {                                                                 \
+      return (*JNI_FastGetField::jni_fast_Get##Result##Field_fp)(env,       \
+                                                                 obj,       \
+                                                                 fieldID);  \
+    } __except(fastJNIAccessorExceptionFilter((_EXCEPTION_POINTERS*)        \
+                                              _exception_info())) {         \
+    }                                                                       \
+    return 0;                                                               \
+  }
+
+DEFINE_FAST_GETFIELD(jboolean, bool,   Boolean)
+DEFINE_FAST_GETFIELD(jbyte,    byte,   Byte)
+DEFINE_FAST_GETFIELD(jchar,    char,   Char)
+DEFINE_FAST_GETFIELD(jshort,   short,  Short)
+DEFINE_FAST_GETFIELD(jint,     int,    Int)
+DEFINE_FAST_GETFIELD(jlong,    long,   Long)
+DEFINE_FAST_GETFIELD(jfloat,   float,  Float)
+DEFINE_FAST_GETFIELD(jdouble,  double, Double)
+
+address os::win32::fast_jni_accessor_wrapper(BasicType type) {
+  switch (type) {
+  case T_BOOLEAN: return (address)jni_fast_GetBooleanField_wrapper;
+  case T_BYTE:    return (address)jni_fast_GetByteField_wrapper;
+  case T_CHAR:    return (address)jni_fast_GetCharField_wrapper;
+  case T_SHORT:   return (address)jni_fast_GetShortField_wrapper;
+  case T_INT:     return (address)jni_fast_GetIntField_wrapper;
+  case T_LONG:    return (address)jni_fast_GetLongField_wrapper;
+  case T_FLOAT:   return (address)jni_fast_GetFloatField_wrapper;
+  case T_DOUBLE:  return (address)jni_fast_GetDoubleField_wrapper;
+  default:        ShouldNotReachHere();
+  }
+  return (address)-1;
 }
 #endif
 
@@ -3133,7 +3268,12 @@ size_t os::win32::large_page_init_decide_size() {
     return 0;
   }
 
-#if defined(AMD64)
+#if defined(IA32)
+  if (size > 4 * M || LargePageSizeInBytes > 4 * M) {
+    WARN("JVM cannot use large pages bigger than 4mb.");
+    return 0;
+  }
+#elif defined(AMD64)
   if (!EnableAllLargePageSizesForWindows) {
     if (size > 4 * M || LargePageSizeInBytes > 4 * M) {
       WARN("JVM cannot use large pages bigger than 4mb.");
@@ -3217,8 +3357,13 @@ char* os::map_memory_to_file(char* base, size_t size, int fd) {
   assert(fd != -1, "File descriptor is not valid");
 
   HANDLE fh = (HANDLE)_get_osfhandle(fd);
+#ifdef _LP64
   HANDLE fileMapping = CreateFileMapping(fh, nullptr, PAGE_READWRITE,
     (DWORD)(size >> 32), (DWORD)(size & 0xFFFFFFFF), nullptr);
+#else
+  HANDLE fileMapping = CreateFileMapping(fh, nullptr, PAGE_READWRITE,
+    0, (DWORD)size, nullptr);
+#endif
   if (fileMapping == nullptr) {
     if (GetLastError() == ERROR_DISK_FULL) {
       vm_exit_during_initialization(err_msg("Could not allocate sufficient disk space for Java heap"));
@@ -4427,6 +4572,10 @@ void os::init(void) {
     fatal("DuplicateHandle failed\n");
   }
   main_thread_id = (int) GetCurrentThreadId();
+
+#ifdef _M_IX86
+  win32::initialize_thread_ptr_offset();
+#endif
 }
 
 // To install functions for atexit processing
@@ -4442,7 +4591,11 @@ static jint initSock();
 // HotSpot guard pages is added later.
 size_t os::_compiler_thread_min_stack_allowed = 48 * K;
 size_t os::_java_thread_min_stack_allowed = 40 * K;
+#ifdef _LP64
 size_t os::_vm_internal_thread_min_stack_allowed = 64 * K;
+#else
+size_t os::_vm_internal_thread_min_stack_allowed = (48 DEBUG_ONLY(+ 4)) * K;
+#endif // _LP64
 
 // If stack_commit_size is 0, windows will reserve the default size,
 // but only commit a small portion of it.  This stack size is the size of this
@@ -4468,6 +4621,16 @@ jint os::init_2(void) {
 #if defined(USE_VECTORED_EXCEPTION_HANDLING)
   topLevelVectoredExceptionHandler = AddVectoredExceptionHandler(1, topLevelExceptionFilter);
   previousUnhandledExceptionFilter = SetUnhandledExceptionFilter(topLevelUnhandledExceptionFilter);
+#endif
+
+  // for debugging float code generation bugs
+#if defined(ASSERT) && !defined(_WIN64)
+  static long fp_control_word = 0;
+  __asm { fstcw fp_control_word }
+  // see Intel PPro Manual, Vol. 2, p 7-16
+  const long invalid   = 0x01;
+  fp_control_word |= invalid;
+  __asm { fldcw fp_control_word }
 #endif
 
   // Check and sets minimum stack sizes against command line options
@@ -5845,7 +6008,9 @@ ssize_t os::raw_send(int fd, char* buf, size_t nBytes, uint flags) {
 }
 
 // WINDOWS CONTEXT Flags for THREAD_SAMPLING
-#if defined(AMD64) || defined(_M_ARM64)
+#if defined(IA32)
+  #define sampling_context_flags (CONTEXT_FULL | CONTEXT_FLOATING_POINT | CONTEXT_EXTENDED_REGISTERS)
+#elif defined(AMD64) || defined(_M_ARM64)
   #define sampling_context_flags (CONTEXT_FULL | CONTEXT_FLOATING_POINT)
 #endif
 
@@ -5939,6 +6104,21 @@ int os::get_signal_number(const char* name) {
   return -1;
 }
 
+#ifdef _M_IX86
+// Fast current thread access
+
+int os::win32::_thread_ptr_offset = 0;
+
+static void call_wrapper_dummy() {}
+
+// We need to call the os_exception_wrapper once so that it sets
+// up the offset from FS of the thread pointer.
+void os::win32::initialize_thread_ptr_offset() {
+  os::os_exception_wrapper((java_call_t)call_wrapper_dummy,
+                           nullptr, methodHandle(), nullptr, nullptr);
+}
+#endif
+
 bool os::supports_map_sync() {
   return false;
 }
@@ -6013,7 +6193,7 @@ bool os::win32::find_mapping(address addr, mapping_info_t* mi) {
 // Helper for print_one_mapping: print n words, both as hex and ascii.
 // Use Safefetch for all values.
 static void print_snippet(const void* p, outputStream* st) {
-  static const int num_words = 3;
+  static const int num_words = LP64_ONLY(3) NOT_LP64(6);
   static const int num_bytes = num_words * sizeof(int);
   intptr_t v[num_words];
   const int errval = 0xDE210244;
@@ -6056,7 +6236,8 @@ static address print_one_mapping(MEMORY_BASIC_INFORMATION* minfo, address start,
     if (first_line) {
       st->print("Base " PTR_FORMAT ": ", p2i(allocation_base));
     } else {
-      st->print_raw("                         ");
+      st->print_raw(NOT_LP64 ("                 ")
+                    LP64_ONLY("                         "));
     }
     address region_start = (address)minfo->BaseAddress;
     address region_end = region_start + minfo->RegionSize;
@@ -6156,7 +6337,7 @@ void os::print_memory_mappings(char* addr, size_t bytes, outputStream* st) {
       // Here, we advance the probe pointer by alloc granularity. But if the range to print
       //  is large, this may take a long time. Therefore lets stop right away if the address
       //  is outside of what we know are valid addresses on Windows. Also, add a loop fuse.
-      static const address end_virt = (address)(0x7ffffffffffULL);
+      static const address end_virt = (address)(LP64_ONLY(0x7ffffffffffULL) NOT_LP64(3*G));
       if (p >= end_virt) {
         break;
       } else {

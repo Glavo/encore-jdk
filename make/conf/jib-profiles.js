@@ -242,8 +242,8 @@ var getJibProfilesCommon = function (input, data) {
     // List of the main profile names used for iteration
     common.main_profile_names = [
         "macosx-x64", "macosx-aarch64",
-        "windows-x64", "windows-aarch64",
-        "linux-x64", "linux-aarch64",
+        "windows-x64", "windows-x86", "windows-aarch64",
+        "linux-x64", "linux-x86", "linux-aarch64",
         "linux-arm32", "linux-ppc64le", "linux-s390x", "linux-riscv64"
     ];
 
@@ -431,6 +431,14 @@ var getJibProfilesProfiles = function (input, common, data) {
             ],
         },
 
+        "windows-x86": {
+            target_os: "windows",
+            target_cpu: "x86",
+            build_cpu: "x64",
+            dependencies: ["devkit", "gtest"],
+            configure_args: ["--with-target-bits=32", "--with-jvm-variants=server"],
+        },
+
         "windows-x64": {
             target_os: "windows",
             target_cpu: "x64",
@@ -445,6 +453,16 @@ var getJibProfilesProfiles = function (input, common, data) {
             configure_args: [
                 "--openjdk-target=aarch64-unknown-cygwin",
             ],
+        },
+
+        "linux-x86": {
+            target_os: "linux",
+            target_cpu: "x86",
+            build_cpu: "x64",
+            dependencies: ["devkit", "gtest"],
+            configure_args: concat("--with-target-bits=32", "--with-jvm-variants=server",
+                (isWsl(input) ? [ "--host=x86_64-unknown-linux-gnu",
+                    "--build=x86_64-unknown-linux-gnu" ] : [])),
         },
 
         "linux-x64": {
@@ -682,6 +700,9 @@ var getJibProfilesProfiles = function (input, common, data) {
 
     // Define artifacts for profiles
     var artifactData = {
+        "linux-x86": {
+            platform: "linux-x86",
+        },
         "linux-x64": {
             platform: "linux-x64",
         },
@@ -692,6 +713,10 @@ var getJibProfilesProfiles = function (input, common, data) {
         "macosx-aarch64": {
             platform: "macos-aarch64",
             jdk_subdir: "jdk-" + data.version + ".jdk/Contents/Home",
+        },
+        "windows-x86": {
+            platform: "windows-x86",
+            jdk_suffix: "zip",
         },
         "windows-x64": {
             platform: "windows-x64",

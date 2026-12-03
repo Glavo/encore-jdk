@@ -39,6 +39,18 @@
 
 typedef int socklen_t;
 
+#ifdef _M_IX86
+#define JVM_SYMBOL_NAMES(symbol, size) {"_" #symbol "@" #size, #symbol}
+#else
+#define JVM_SYMBOL_NAMES(symbol, size) {#symbol}
+#endif
+#define JNI_ONLOAD_SYMBOLS      JVM_SYMBOL_NAMES(JNI_OnLoad, 8)
+#define JNI_ONUNLOAD_SYMBOLS    JVM_SYMBOL_NAMES(JNI_OnUnload, 8)
+#define JVM_ONLOAD_SYMBOLS      JVM_SYMBOL_NAMES(JVM_OnLoad, 12)
+#define AGENT_ONLOAD_SYMBOLS    JVM_SYMBOL_NAMES(Agent_OnLoad, 12)
+#define AGENT_ONUNLOAD_SYMBOLS  JVM_SYMBOL_NAMES(Agent_OnUnload, 4)
+#define AGENT_ONATTACH_SYMBOLS  JVM_SYMBOL_NAMES(Agent_OnAttach, 12)
+
 #define JNI_LIB_PREFIX ""
 #define JNI_LIB_SUFFIX ".dll"
 

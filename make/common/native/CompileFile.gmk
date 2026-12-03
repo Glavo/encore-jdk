@@ -71,9 +71,10 @@ endef
 ################################################################################
 # This pattern is used to transform the output of the microsoft CL compiler
 # into a make syntax dependency file (.d)
+MSVC_SHOWINCLUDES_PREFIX ?= Note: including file:
 WINDOWS_SHOWINCLUDE_SED_PATTERN := \
-    -e '/^Note: including file:/!d' \
-    -e 's|Note: including file: *||' \
+    -e '/^$(MSVC_SHOWINCLUDES_PREFIX)/!d' \
+    -e 's|^$(MSVC_SHOWINCLUDES_PREFIX) *||' \
     -e 's|\r||g' \
     -e 's|\\|/|g' \
     -e 's|^\([a-zA-Z]\):|$(WINENV_PREFIX)/\1|g' \
@@ -231,7 +232,7 @@ define CreateCompiledNativeFileBody
           ifeq ($$(filter %.S, $$($1_FILENAME)), )
 	    $$(call ExecuteWithLog, $$@, $$(call MakeCommandRelative, \
 	        $$($1_COMPILER) -showIncludes $$($1_COMPILE_OPTIONS))) \
-	        | $(TR) -d '\r' | $(GREP) -v -e "^Note: including file:" \
+	        | $(TR) -d '\r' | LC_ALL=C $(GREP) -a -v -e "^$(MSVC_SHOWINCLUDES_PREFIX)" \
 	            -e "^$$($1_FILENAME)$$$$" || test "$$$$?" = "1" ; \
 	    $(ECHO) $$@: \\ > $$($1_DEPS_FILE) ; \
 	    $(SED) $(WINDOWS_SHOWINCLUDE_SED_PATTERN) $$($1_OBJ).log \
@@ -349,10 +350,10 @@ define CreateWindowsResourceFile
                 # main log.
 		$$(call ExecuteWithLog, $$($1_RES_DEPS_FILE)$(OBJ_SUFFIX), \
 		    $$($1_CC) $$(filter-out -l%, $$($1_RCFLAGS)) \
-		        $$($1_SYSROOT_CFLAGS) -showIncludes -nologo -TC \
+		        $$($1_SYSROOT_CFLAGS) -showIncludes -nologo -utf-8 -TC \
 		        $(CC_OUT_OPTION)$$($1_RES_DEPS_FILE)$(OBJ_SUFFIX) -P -Fi$$($1_RES_DEPS_FILE).pp \
 		        $$($1_VERSIONINFO_RESOURCE)) 2>&1 \
-		    | $(TR) -d '\r' | $(GREP) -v -e "^Note: including file:" \
+		    | $(TR) -d '\r' | LC_ALL=C $(GREP) -a -v -e "^$(MSVC_SHOWINCLUDES_PREFIX)" \
 		        -e "^$$(notdir $$($1_VERSIONINFO_RESOURCE))$$$$" || test "$$$$?" = "1" ; \
 		$(ECHO) $$($1_RES): \\ > $$($1_RES_DEPS_FILE) ; \
 		$(SED) $(WINDOWS_SHOWINCLUDE_SED_PATTERN) $$($1_RES_DEPS_FILE)$(OBJ_SUFFIX).log \

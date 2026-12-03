@@ -51,12 +51,13 @@ void ShenandoahBarrierSetAssembler::arraycopy_prologue(MacroAssembler* masm, Dec
 
   if (is_reference_type(type)) {
     if (ShenandoahCardBarrier) {
-      bool checkcast = (decorators & ARRAYCOPY_CHECKCAST) != 0;
       bool disjoint = (decorators & ARRAYCOPY_DISJOINT) != 0;
-      bool obj_int = (type == T_OBJECT) && UseCompressedOops;
 
       // We need to save the original element count because the array copy stub
       // will destroy the value and we need it for the card marking barrier.
+#ifdef _LP64
+      bool checkcast = (decorators & ARRAYCOPY_CHECKCAST) != 0;
+      bool obj_int = type == T_OBJECT && UseCompressedOops;
       if (!checkcast) {
         if (!obj_int) {
           // Save count for barrier
@@ -66,10 +67,30 @@ void ShenandoahBarrierSetAssembler::arraycopy_prologue(MacroAssembler* masm, Dec
           __ movq(r11, dst);
         }
       }
+#else
+      if (disjoint) {
+        __ mov(rdx, dst);          // save 'to'
+      }
+#endif
     }
 
     if ((ShenandoahSATBBarrier && !dest_uninitialized) || ShenandoahLoadRefBarrier) {
+#ifdef _LP64
       Register thread = r15_thread;
+#else
+      Register thread = rax;
+      if (thread == src || thread == dst || thread == count) {
+        thread = rbx;
+      }
+      if (thread == src || thread == dst || thread == count) {
+        thread = rcx;
+      }
+      if (thread == src || thread == dst || thread == count) {
+        thread = rdx;
+      }
+      __ push(thread);
+      __ get_thread(thread);
+#endif
       assert_different_registers(src, dst, count, thread);
 
       Label L_done;
@@ -89,6 +110,7 @@ void ShenandoahBarrierSetAssembler::arraycopy_prologue(MacroAssembler* masm, Dec
       __ jcc(Assembler::zero, L_done);
 
       __ push_call_clobbered_registers(/* save_fpu = */ false);
+#ifdef _LP64
       // If arguments are not in proper places, shuffle them.
       // Doing this via the stack is the most straight-forward way to avoid
       // accidentally smashing any register.
@@ -107,10 +129,14 @@ void ShenandoahBarrierSetAssembler::arraycopy_prologue(MacroAssembler* masm, Dec
         target = CAST_FROM_FN_PTR(address, ShenandoahRuntime::arraycopy_barrier_oop);
       }
       __ call_VM_leaf(target, 3);
+#else
+      __ call_VM_leaf(CAST_FROM_FN_PTR(address, ShenandoahRuntime::arraycopy_barrier_oop), src, dst, count);
+#endif
 
       __ pop_call_clobbered_registers(/* restore_fpu = */ false);
 
       __ bind(L_done);
+      NOT_LP64(__ pop(thread);)
     }
   }
 
@@ -120,11 +146,12 @@ void ShenandoahBarrierSetAssembler::arraycopy_epilogue(MacroAssembler* masm, Dec
                                                        Register src, Register dst, Register count) {
 
   if (ShenandoahCardBarrier && is_reference_type(type)) {
-    bool checkcast = (decorators & ARRAYCOPY_CHECKCAST) != 0;
     bool disjoint = (decorators & ARRAYCOPY_DISJOINT) != 0;
-    bool obj_int = (type == T_OBJECT) && UseCompressedOops;
+    bool checkcast = (decorators & ARRAYCOPY_CHECKCAST) != 0;
     Register tmp = rax;
 
+#ifdef _LP64
+    bool obj_int = type == T_OBJECT && UseCompressedOops;
     if (!checkcast) {
       if (!obj_int) {
         // Save count for barrier
@@ -136,6 +163,14 @@ void ShenandoahBarrierSetAssembler::arraycopy_epilogue(MacroAssembler* masm, Dec
     } else {
       tmp = rscratch1;
     }
+#else
+    if (checkcast) {
+      // The stub saves rbx and returns the copy result in rax.
+      tmp = rbx;
+    } else if (disjoint) {
+      __ mov(dst, rdx); // restore 'to'
+    }
+#endif
     gen_write_ref_array_post_barrier(masm, decorators, dst, count, tmp);
   }
 }
@@ -145,7 +180,19 @@ void ShenandoahBarrierSetAssembler::satb_barrier(MacroAssembler* masm,
                                                  Register pre_val,
                                                  Register tmp) {
   assert(ShenandoahSATBBarrier, "Should be checked by caller");
+#ifdef _LP64
   const Register thread = r15_thread;
+#else
+  RegSet available = RegSet::of(rax, rbx, rcx, rdx) - RegSet::of(obj, pre_val, tmp);
+  Register thread = *available.begin();
+  if (tmp == noreg) {
+    available -= thread;
+    tmp = *available.begin();
+  }
+  __ push(thread);
+  __ push(tmp);
+  __ get_thread(thread);
+#endif
 
   Label done;
   Label runtime;
@@ -166,12 +213,7 @@ void ShenandoahBarrierSetAssembler::satb_barrier(MacroAssembler* masm,
 
   // Do we need to load the previous value?
   if (obj != noreg) {
-    if (UseCompressedOops) {
-      __ movl(pre_val, Address(obj, 0));
-      __ decode_heap_oop(pre_val);
-    } else {
-      __ movq(pre_val, Address(obj, 0));
-    }
+    BarrierSetAssembler::load_at(masm, IN_HEAP | AS_RAW, T_OBJECT, pre_val, Address(obj, 0), noreg, noreg);
   }
 
   // Is the previous value null?
@@ -201,18 +243,16 @@ void ShenandoahBarrierSetAssembler::satb_barrier(MacroAssembler* masm,
   __ enter();
   __ push_call_clobbered_registers(/* save_fpu = */ true);
 
-  assert(thread != c_rarg0, "smashed arg");
-  if (c_rarg0 != pre_val) {
-    __ mov(c_rarg0, pre_val);
-  }
-
-  // Calling with super_call_VM_leaf with c_rarg0 bypasses interpreter checks and avoids any moves.
-  __ super_call_VM_leaf(CAST_FROM_FN_PTR(address, ShenandoahRuntime::write_barrier_pre), c_rarg0);
+  __ super_call_VM_leaf(CAST_FROM_FN_PTR(address, ShenandoahRuntime::write_barrier_pre), pre_val);
 
   __ pop_call_clobbered_registers(/* restore_fpu = */ true);
   __ leave();
 
   __ bind(done);
+#ifndef _LP64
+  __ pop(tmp);
+  __ pop(thread);
+#endif
 }
 
 void ShenandoahBarrierSetAssembler::load_reference_barrier(MacroAssembler* masm, Register dst, Address src, DecoratorSet decorators) {
@@ -229,7 +269,16 @@ void ShenandoahBarrierSetAssembler::load_reference_barrier(MacroAssembler* masm,
   __ block_comment("load_reference_barrier { ");
 
   // Check if GC is active
+#ifdef _LP64
   Register thread = r15_thread;
+#else
+  Register thread = rcx;
+  if (thread == dst) {
+    thread = rbx;
+  }
+  __ push(thread);
+  __ get_thread(thread);
+#endif
 
   Address gc_state(thread, in_bytes(ShenandoahThreadLocalData::gc_state_offset()));
   int flags = ShenandoahHeap::HAS_FORWARDED;
@@ -237,6 +286,7 @@ void ShenandoahBarrierSetAssembler::load_reference_barrier(MacroAssembler* masm,
     flags |= ShenandoahHeap::WEAK_ROOTS;
   }
   __ testb(gc_state, flags);
+  NOT_LP64(__ pop(thread);)
   __ jcc(Assembler::zero, heap_stable);
 
   Register tmp1 = noreg, tmp2 = noreg;
@@ -271,6 +321,14 @@ void ShenandoahBarrierSetAssembler::load_reference_barrier(MacroAssembler* masm,
     __ jcc(Assembler::zero, not_cset);
   }
 
+#ifndef _LP64
+  // Capture the source address before establishing the runtime call frame.
+  Register addr = dst == rcx ? rdx : rcx;
+  __ push(addr);
+  int saved_words = is_strong ? 3 : 1;
+  __ lea(addr, src.base() == rsp ? src.plus_disp(saved_words * wordSize) : src);
+#endif
+
   // Slow-path call.
   // Save registers that can be clobbered by call.
   // Some paths can be reached from the c2i adapter with live fp arguments in registers.
@@ -280,6 +338,7 @@ void ShenandoahBarrierSetAssembler::load_reference_barrier(MacroAssembler* masm,
   }
   __ push_call_clobbered_registers_except(rax, /* save_fpu = */ true);
 
+#ifdef _LP64
   // Shuffle registers such that dst is in c_rarg0 and addr in c_rarg1.
   if (dst == c_rarg1) {
     __ lea(c_rarg0, src);
@@ -288,6 +347,7 @@ void ShenandoahBarrierSetAssembler::load_reference_barrier(MacroAssembler* masm,
     __ lea(c_rarg1, src);
     __ movptr(c_rarg0, dst);
   }
+#endif
 
   address target = nullptr;
   if (is_strong) {
@@ -309,13 +369,14 @@ void ShenandoahBarrierSetAssembler::load_reference_barrier(MacroAssembler* masm,
   }
 
   // Calling with super_call_VM_leaf with c_rarg0/1 bypasses interpreter checks and avoids any moves.
-  __ super_call_VM_leaf(target, c_rarg0, c_rarg1);
+  __ super_call_VM_leaf(target, LP64_ONLY(c_rarg0) NOT_LP64(dst), LP64_ONLY(c_rarg1) NOT_LP64(addr));
   __ pop_call_clobbered_registers_except(rax, /* restore_fpu = */ true);
   if (dst != rax) {
     __ movptr(dst, rax);
     __ pop(rax);
   }
   __ leave();
+  NOT_LP64(__ pop(addr);)
 
   __ bind(not_cset);
 
@@ -343,10 +404,10 @@ void ShenandoahBarrierSetAssembler::load_reference_barrier(MacroAssembler* masm,
 //   tmp1 (if it is valid)
 //
 void ShenandoahBarrierSetAssembler::load_at(MacroAssembler* masm, DecoratorSet decorators, BasicType type,
-             Register dst, Address src, Register tmp1) {
+             Register dst, Address src, Register tmp1, Register tmp_thread) {
   // 1: non-reference load, no additional barrier is needed
   if (!is_reference_type(type)) {
-    BarrierSetAssembler::load_at(masm, decorators, type, dst, src, tmp1);
+    BarrierSetAssembler::load_at(masm, decorators, type, dst, src, tmp1, tmp_thread);
     return;
   }
 
@@ -364,13 +425,17 @@ void ShenandoahBarrierSetAssembler::load_at(MacroAssembler* masm, DecoratorSet d
         dst = tmp1;
         use_tmp1_for_dst = true;
       } else {
-        dst = rdi;
+        RegSet available = RegSet::of(rax, rbx, rcx, rdi) - RegSet::of(src.base(), src.index(), result_dst);
+        dst = *available.begin();
         __ push(dst);
+        if (src.base() == rsp) {
+          src = src.plus_disp(wordSize);
+        }
       }
       assert_different_registers(dst, src.base(), src.index());
     }
 
-    BarrierSetAssembler::load_at(masm, decorators, type, dst, src, tmp1);
+    BarrierSetAssembler::load_at(masm, decorators, type, dst, src, tmp1, tmp_thread);
 
     load_reference_barrier(masm, dst, src, decorators);
 
@@ -385,7 +450,7 @@ void ShenandoahBarrierSetAssembler::load_at(MacroAssembler* masm, DecoratorSet d
       dst = result_dst;
     }
   } else {
-    BarrierSetAssembler::load_at(masm, decorators, type, dst, src, tmp1);
+    BarrierSetAssembler::load_at(masm, decorators, type, dst, src, tmp1, tmp_thread);
   }
 
   // 3: apply keep-alive barrier if needed
@@ -406,8 +471,23 @@ void ShenandoahBarrierSetAssembler::card_barrier(MacroAssembler* masm, Register 
 
   // We'll use this register as the TLS base address and also later on
   // to hold the byte_map_base.
-  Register thread = r15_thread;
-  Register tmp = rscratch1;
+  Register thread = LP64_ONLY(r15_thread) NOT_LP64(rcx);
+  Register tmp = LP64_ONLY(rscratch1) NOT_LP64(rdx);
+
+#ifndef _LP64
+  // The next two ifs are just to get temporary registers to use for TLS and card table base.
+  if (thread == obj) {
+    thread = rdx;
+    tmp = rsi;
+  }
+  if (tmp == obj) {
+    tmp = rsi;
+  }
+
+  __ push(thread);
+  __ push(tmp);
+  __ get_thread(thread);
+#endif
 
   Address curr_ct_holder_addr(thread, in_bytes(ShenandoahThreadLocalData::card_table_offset()));
   __ movptr(tmp, curr_ct_holder_addr);
@@ -423,6 +503,11 @@ void ShenandoahBarrierSetAssembler::card_barrier(MacroAssembler* masm, Register 
   } else {
     __ movb(card_addr, dirty);
   }
+
+#ifndef _LP64
+  __ pop(tmp);
+  __ pop(thread);
+#endif
 }
 
 void ShenandoahBarrierSetAssembler::store_at(MacroAssembler* masm, DecoratorSet decorators, BasicType type,
@@ -435,7 +520,7 @@ void ShenandoahBarrierSetAssembler::store_at(MacroAssembler* masm, DecoratorSet 
   }
 
   // Flatten object address right away for simplicity: likely needed by barriers
-  assert_different_registers(val, tmp1, tmp2, tmp3, r15_thread);
+  assert_different_registers(val, tmp1, tmp2, tmp3 LP64_ONLY(COMMA r15_thread));
   if (dst.index() == noreg && dst.disp() == 0) {
     if (dst.base() != tmp1) {
       __ movptr(tmp1, dst.base());
@@ -491,9 +576,12 @@ void ShenandoahBarrierSetAssembler::cmpxchg_oop(MacroAssembler* masm,
   Label L_success, L_failure;
 
   // Remember oldval for retry logic below
+#ifdef _LP64
   if (UseCompressedOops) {
     __ movl(tmp1, oldval);
-  } else {
+  } else
+#endif
+  {
     __ movptr(tmp1, oldval);
   }
 
@@ -501,10 +589,13 @@ void ShenandoahBarrierSetAssembler::cmpxchg_oop(MacroAssembler* masm,
   //
   // Try to CAS with given arguments. If successful, then we are done.
 
+#ifdef _LP64
   if (UseCompressedOops) {
     __ lock();
     __ cmpxchgl(newval, addr);
-  } else {
+  } else
+#endif
+  {
     __ lock();
     __ cmpxchgptr(newval, addr);
   }
@@ -525,15 +616,23 @@ void ShenandoahBarrierSetAssembler::cmpxchg_oop(MacroAssembler* masm,
   __ jcc(Assembler::zero, L_failure);
 
   // Filter: when heap is stable, the failure is definitely legitimate
+#ifdef _LP64
   const Register thread = r15_thread;
+#else
+  const Register thread = tmp2;
+  __ get_thread(thread);
+#endif
   Address gc_state(thread, in_bytes(ShenandoahThreadLocalData::gc_state_offset()));
   __ testb(gc_state, ShenandoahHeap::HAS_FORWARDED);
   __ jcc(Assembler::zero, L_failure);
 
+#ifdef _LP64
   if (UseCompressedOops) {
     __ movl(tmp2, oldval);
     __ decode_heap_oop(tmp2);
-  } else {
+  } else
+#endif
+  {
     __ movptr(tmp2, oldval);
   }
 
@@ -548,9 +647,11 @@ void ShenandoahBarrierSetAssembler::cmpxchg_oop(MacroAssembler* masm,
   __ shrptr(tmp2, 2);
   __ shlptr(tmp2, 2);
 
+#ifdef _LP64
   if (UseCompressedOops) {
     __ decode_heap_oop(tmp1); // decode for comparison
   }
+#endif
 
   // Now we have the forwarded offender in tmp2.
   // Compare and if they don't match, we have legitimate failure
@@ -566,14 +667,19 @@ void ShenandoahBarrierSetAssembler::cmpxchg_oop(MacroAssembler* masm,
   // with to-space ptr store. We still have to do the retry, because the GC might
   // have updated the reference for us.
 
+#ifdef _LP64
   if (UseCompressedOops) {
     __ encode_heap_oop(tmp2); // previously decoded at step 2.
   }
+#endif
 
+#ifdef _LP64
   if (UseCompressedOops) {
     __ lock();
     __ cmpxchgl(tmp2, addr);
-  } else {
+  } else
+#endif
+  {
     __ lock();
     __ cmpxchgptr(tmp2, addr);
   }
@@ -585,16 +691,22 @@ void ShenandoahBarrierSetAssembler::cmpxchg_oop(MacroAssembler* masm,
   // from-space ptr into memory anymore. Make sure oldval is restored, after being
   // garbled during retries.
   //
+#ifdef _LP64
   if (UseCompressedOops) {
     __ movl(oldval, tmp2);
-  } else {
+  } else
+#endif
+  {
     __ movptr(oldval, tmp2);
   }
 
+#ifdef _LP64
   if (UseCompressedOops) {
     __ lock();
     __ cmpxchgl(newval, addr);
-  } else {
+  } else
+#endif
+  {
     __ lock();
     __ cmpxchgptr(newval, addr);
   }
@@ -631,8 +743,6 @@ void ShenandoahBarrierSetAssembler::cmpxchg_oop(MacroAssembler* masm,
 
 #define BIND(label) bind(label); BLOCK_COMMENT(#label ":")
 
-#define TIMES_OOP (UseCompressedOops ? Address::times_4 : Address::times_8)
-
 void ShenandoahBarrierSetAssembler::gen_write_ref_array_post_barrier(MacroAssembler* masm, DecoratorSet decorators,
                                                                      Register addr, Register count,
                                                                      Register tmp) {
@@ -646,20 +756,20 @@ void ShenandoahBarrierSetAssembler::gen_write_ref_array_post_barrier(MacroAssemb
   __ testl(count, count);
   __ jccb(Assembler::zero, L_done);
 
-  const Register thread = r15_thread;
+  const Register thread = LP64_ONLY(r15_thread) NOT_LP64(tmp);
+  NOT_LP64(__ get_thread(thread);)
   Address curr_ct_holder_addr(thread, in_bytes(ShenandoahThreadLocalData::card_table_offset()));
   __ movptr(tmp, curr_ct_holder_addr);
 
-  __ leaq(end, Address(addr, count, TIMES_OOP, 0));  // end == addr+count*oop_size
-  __ subptr(end, BytesPerHeapOop); // end - 1 to make inclusive
+  Address::ScaleFactor scale = UseCompressedOops ? Address::times_4 : Address::times_ptr;
+  __ lea(end, Address(addr, count, scale, -BytesPerHeapOop));
   __ shrptr(addr, CardTable::card_shift());
   __ shrptr(end, CardTable::card_shift());
-  __ subptr(end, addr); // end --> cards count
-
+  __ subptr(end, addr);
   __ addptr(addr, tmp);
 
   __ BIND(L_loop);
-  __ movb(Address(addr, count, Address::times_1), 0);
+  __ movb(Address(addr, count, Address::times_1), CardTable::dirty_card_val());
   __ decrement(count);
   __ jccb(Assembler::greaterEqual, L_loop);
 
@@ -726,8 +836,15 @@ void ShenandoahBarrierSetAssembler::gen_load_reference_barrier_stub(LIR_Assemble
     __ mov(tmp1, res);
     __ shrptr(tmp1, ShenandoahHeapRegion::region_size_bytes_shift_jint());
     __ movptr(tmp2, (intptr_t) ShenandoahHeap::in_cset_fast_test_addr());
+#ifdef _LP64
     __ movbool(tmp2, Address(tmp2, tmp1, Address::times_1));
     __ testbool(tmp2);
+#else
+    // On x86_32, C1 register allocator can give us the register without 8-bit support.
+    // Do the full-register access and test to avoid compilation failures.
+    __ movptr(tmp2, Address(tmp2, tmp1, Address::times_1));
+    __ testptr(tmp2, 0xFF);
+#endif
     __ jcc(Assembler::zero, *stub->continuation());
   }
 
@@ -761,8 +878,10 @@ void ShenandoahBarrierSetAssembler::generate_c1_pre_barrier_runtime_stub(StubAss
   __ push(rdx);
 
   const Register pre_val = rax;
-  const Register thread = r15_thread;
+  const Register thread = NOT_LP64(rax) LP64_ONLY(r15_thread);
   const Register tmp = rdx;
+
+  NOT_LP64(__ get_thread(thread);)
 
   Address queue_index(thread, in_bytes(ShenandoahThreadLocalData::satb_mark_queue_index_offset()));
   Address buffer(thread, in_bytes(ShenandoahThreadLocalData::satb_mark_queue_buffer_offset()));
@@ -818,6 +937,7 @@ void ShenandoahBarrierSetAssembler::generate_c1_load_reference_barrier_runtime_s
   bool is_phantom = ShenandoahBarrierSet::is_phantom_access(decorators);
   bool is_native  = ShenandoahBarrierSet::is_native_access(decorators);
 
+#ifdef _LP64
   __ load_parameter(0, c_rarg0);
   __ load_parameter(1, c_rarg1);
   if (is_strong) {
@@ -842,6 +962,18 @@ void ShenandoahBarrierSetAssembler::generate_c1_load_reference_barrier_runtime_s
     assert(is_native, "phantom must only be called off-heap");
     __ call_VM_leaf(CAST_FROM_FN_PTR(address, ShenandoahRuntime::load_reference_barrier_phantom), c_rarg0, c_rarg1);
   }
+#else
+  __ load_parameter(0, rax);
+  __ load_parameter(1, rbx);
+  if (is_strong) {
+    __ call_VM_leaf(CAST_FROM_FN_PTR(address, ShenandoahRuntime::load_reference_barrier_strong), rax, rbx);
+  } else if (is_weak) {
+    __ call_VM_leaf(CAST_FROM_FN_PTR(address, ShenandoahRuntime::load_reference_barrier_weak), rax, rbx);
+  } else {
+    assert(is_phantom, "only remaining strength");
+    __ call_VM_leaf(CAST_FROM_FN_PTR(address, ShenandoahRuntime::load_reference_barrier_phantom), rax, rbx);
+  }
+#endif
 
   __ restore_live_registers_except_rax(true);
 

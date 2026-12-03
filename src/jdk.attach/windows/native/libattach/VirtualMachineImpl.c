@@ -76,7 +76,8 @@ typedef struct {
    GetModuleHandleFunc _GetModuleHandle;
    GetProcAddressFunc _GetProcAddress;
    char jvmLib[MAX_LIBNAME_LENGTH];         /* "jvm.dll" */
-   char func[MAX_FUNC_LENGTH];
+   char func1[MAX_FUNC_LENGTH];
+   char func2[MAX_FUNC_LENGTH];
    char func_v2[MAX_FUNC_LENGTH];
    char cmd[MAX_CMD_LENGTH + 1];            /* "load", "dump", ...      */
    char arg[MAX_ARGS][MAX_ARG_LENGTH + 1];  /* arguments to command     */
@@ -112,7 +113,10 @@ DWORD WINAPI jvm_attach_thread_func(DataBlock *pData)
     }
 
     if (pData->version == 1) {
-        EnqueueOperationFunc addr = (EnqueueOperationFunc)(pData->_GetProcAddress(h, pData->func));
+        EnqueueOperationFunc addr = (EnqueueOperationFunc)(pData->_GetProcAddress(h, pData->func1));
+        if (addr == NULL) {
+            addr = (EnqueueOperationFunc)(pData->_GetProcAddress(h, pData->func2));
+        }
         if (addr == NULL) {
             return ERR_GET_ENQUEUE_FUNC_FAIL;
         }
@@ -227,17 +231,24 @@ JNIEXPORT jlong JNICALL Java_sun_tools_attach_VirtualMachineImpl_openProcess
     }
 
     /*
-     * On Windows we need to handle 64-bit tools trying to attach to 32-bit
-     * processes, which is currently not supported by this implementation.
+     * On Windows 64-bit we need to handle 32-bit tools trying to attach to 64-bit
+     * processes (and visa versa). X-architecture attaching is currently not supported
+     * by this implementation.
      */
     if (_IsWow64Process != NULL) {
-        BOOL isTarget32bit;
+        BOOL isCurrent32bit, isTarget32bit;
+        (*_IsWow64Process)(GetCurrentProcess(), &isCurrent32bit);
         (*_IsWow64Process)(hProcess, &isTarget32bit);
 
-        if (isTarget32bit) {
+        if (isCurrent32bit != isTarget32bit) {
             CloseHandle(hProcess);
-            JNU_ThrowByName(env, "com/sun/tools/attach/AttachNotSupportedException",
-                "Unable to attach to 32-bit process running under WOW64");
+            #ifdef _WIN64
+              JNU_ThrowByName(env, "com/sun/tools/attach/AttachNotSupportedException",
+                  "Unable to attach to 32-bit process running under WOW64");
+            #else
+              JNU_ThrowByName(env, "com/sun/tools/attach/AttachNotSupportedException",
+                  "Unable to attach to 64-bit process");
+            #endif
         }
     }
 
@@ -441,7 +452,8 @@ JNIEXPORT void JNICALL Java_sun_tools_attach_VirtualMachineImpl_enqueue
     data._GetProcAddress = _GetProcAddress;
 
     strcpy(data.jvmLib, "jvm");
-    strcpy(data.func, "JVM_EnqueueOperation");
+    strcpy(data.func1, "JVM_EnqueueOperation");
+    strcpy(data.func2, "_JVM_EnqueueOperation@20");
     strcpy(data.func_v2, "JVM_EnqueueOperation_v2");
 
     /*

@@ -42,9 +42,9 @@
 // forwards
 
 extern "C" {
-    DWORD convertActionsToDROPEFFECT(jint actions);
-    jint  convertDROPEFFECTToActions(DWORD effects);
-    DWORD mapModsToDROPEFFECT(DWORD, DWORD);
+    DWORD __cdecl convertActionsToDROPEFFECT(jint actions);
+    jint  __cdecl convertDROPEFFECTToActions(DWORD effects);
+    DWORD __cdecl mapModsToDROPEFFECT(DWORD, DWORD);
 } // extern "C"
 
 
@@ -95,7 +95,7 @@ AwtDropTarget::~AwtDropTarget() {
  * QueryInterface
  */
 
-HRESULT AwtDropTarget::QueryInterface(REFIID riid, void __RPC_FAR *__RPC_FAR *ppvObject) {
+HRESULT __stdcall AwtDropTarget::QueryInterface(REFIID riid, void __RPC_FAR *__RPC_FAR *ppvObject) {
     if ( IID_IUnknown == riid ||
          IID_IDropTarget == riid )
     {
@@ -111,7 +111,7 @@ HRESULT AwtDropTarget::QueryInterface(REFIID riid, void __RPC_FAR *__RPC_FAR *pp
  * AddRef
  */
 
-ULONG AwtDropTarget::AddRef() {
+ULONG __stdcall AwtDropTarget::AddRef() {
     return (ULONG)++m_refs;
 }
 
@@ -119,7 +119,7 @@ ULONG AwtDropTarget::AddRef() {
  * Release
  */
 
-ULONG AwtDropTarget::Release() {
+ULONG __stdcall AwtDropTarget::Release() {
     int refs;
 
     if ((refs = --m_refs) == 0) delete this;
@@ -141,7 +141,7 @@ static void ScaleDown(POINT &cp, HWND m_window) {
  * DragEnter
  */
 
-HRESULT AwtDropTarget::DragEnter(IDataObject __RPC_FAR *pDataObj, DWORD grfKeyState, POINTL pt, DWORD __RPC_FAR *pdwEffect) {
+HRESULT __stdcall AwtDropTarget::DragEnter(IDataObject __RPC_FAR *pDataObj, DWORD grfKeyState, POINTL pt, DWORD __RPC_FAR *pdwEffect) {
     TRY;
     AwtToolkit::GetInstance().isDnDTargetActive = TRUE;
     if (NULL != m_pIDropTargetHelper) {
@@ -225,7 +225,7 @@ HRESULT AwtDropTarget::DragEnter(IDataObject __RPC_FAR *pDataObj, DWORD grfKeySt
  * DragOver
  */
 
-HRESULT AwtDropTarget::DragOver(DWORD grfKeyState, POINTL pt, DWORD __RPC_FAR *pdwEffect) {
+HRESULT __stdcall AwtDropTarget::DragOver(DWORD grfKeyState, POINTL pt, DWORD __RPC_FAR *pdwEffect) {
     TRY;
     if (NULL != m_pIDropTargetHelper) {
         m_pIDropTargetHelper->DragOver(
@@ -282,7 +282,7 @@ HRESULT AwtDropTarget::DragOver(DWORD grfKeyState, POINTL pt, DWORD __RPC_FAR *p
  * DragLeave
  */
 
-HRESULT AwtDropTarget::DragLeave() {
+HRESULT __stdcall AwtDropTarget::DragLeave() {
     TRY_NO_VERIFY;
     if (NULL != m_pIDropTargetHelper) {
         m_pIDropTargetHelper->DragLeave();
@@ -323,7 +323,7 @@ HRESULT AwtDropTarget::DragLeave() {
  * Drop
  */
 
-HRESULT AwtDropTarget::Drop(IDataObject __RPC_FAR *pDataObj, DWORD grfKeyState, POINTL pt, DWORD __RPC_FAR *pdwEffect) {
+HRESULT __stdcall AwtDropTarget::Drop(IDataObject __RPC_FAR *pDataObj, DWORD grfKeyState, POINTL pt, DWORD __RPC_FAR *pdwEffect) {
     TRY;
     if (NULL != m_pIDropTargetHelper) {
         m_pIDropTargetHelper->Drop(
@@ -1003,7 +1003,7 @@ jobject AwtDropTarget::GetData(jlong fmt)
  *
  */
 
-int AwtDropTarget::_compar(const void* first, const void* second) {
+int __cdecl AwtDropTarget::_compar(const void* first, const void* second) {
     FORMATETC *fp = (FORMATETC *)first;
     FORMATETC *sp = (FORMATETC *)second;
 

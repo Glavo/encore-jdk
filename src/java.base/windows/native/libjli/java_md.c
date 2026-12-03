@@ -628,7 +628,7 @@ void* SplashProcAddress(const char* name) {
 /*
  * Signature adapter for _beginthreadex().
  */
-static unsigned ThreadJavaMain(void* args) {
+static unsigned __stdcall ThreadJavaMain(void* args) {
     return (unsigned)JavaMain(args);
 }
 

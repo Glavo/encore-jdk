@@ -1745,6 +1745,20 @@ bool LibraryCallKit::inline_string_char_access(bool is_store) {
   return true;
 }
 
+//--------------------------round_double_node--------------------------------
+// Round a double node if necessary.
+Node* LibraryCallKit::round_double_node(Node* n) {
+  if (Matcher::strict_fp_requires_explicit_rounding) {
+#ifdef IA32
+    if (UseSSE < 2) {
+      n = _gvn.transform(new RoundDoubleNode(nullptr, n));
+    }
+#else
+    Unimplemented();
+#endif // IA32
+  }
+  return n;
+}
 
 //------------------------------inline_math-----------------------------------
 // public static double Math.abs(double)
@@ -1753,7 +1767,7 @@ bool LibraryCallKit::inline_string_char_access(bool is_store) {
 // public static double Math.log10(double)
 // public static double Math.round(double)
 bool LibraryCallKit::inline_double_math(vmIntrinsics::ID id) {
-  Node* arg = argument(0);
+  Node* arg = round_double_node(argument(0));
   Node* n = nullptr;
   switch (id) {
   case vmIntrinsics::_dabs:   n = new AbsDNode(                arg);  break;
@@ -1764,7 +1778,7 @@ bool LibraryCallKit::inline_double_math(vmIntrinsics::ID id) {
   case vmIntrinsics::_floor:  n = RoundDoubleModeNode::make(_gvn, arg, RoundDoubleModeNode::rmode_floor); break;
   case vmIntrinsics::_rint:   n = RoundDoubleModeNode::make(_gvn, arg, RoundDoubleModeNode::rmode_rint); break;
   case vmIntrinsics::_roundD: n = new RoundDNode(arg); break;
-  case vmIntrinsics::_dcopySign: n = CopySignDNode::make(_gvn, arg, argument(2)); break;
+  case vmIntrinsics::_dcopySign: n = CopySignDNode::make(_gvn, arg, round_double_node(argument(2))); break;
   case vmIntrinsics::_dsignum: n = SignumDNode::make(_gvn, arg); break;
   default:  fatal_unexpected_iid(id);  break;
   }
@@ -1798,8 +1812,8 @@ bool LibraryCallKit::runtime_math(const TypeFunc* call_type, address funcAddr, c
          "must be (DD)D or (D)D type");
 
   // Inputs
-  Node* a = argument(0);
-  Node* b = (call_type == OptoRuntime::Math_DD_D_Type()) ? argument(2) : nullptr;
+  Node* a = round_double_node(argument(0));
+  Node* b = (call_type == OptoRuntime::Math_DD_D_Type()) ? round_double_node(argument(2)) : nullptr;
 
   const TypePtr* no_memory_effects = nullptr;
   Node* trig = make_runtime_call(RC_LEAF | RC_PURE, call_type, funcAddr, funcName,
@@ -1817,8 +1831,8 @@ bool LibraryCallKit::runtime_math(const TypeFunc* call_type, address funcAddr, c
 
 //------------------------------inline_math_pow-----------------------------
 bool LibraryCallKit::inline_math_pow() {
-  Node* base = argument(0);
-  Node* exp = argument(2);
+  Node* base = round_double_node(argument(0));
+  Node* exp = round_double_node(argument(2));
 
   CallNode* pow = new PowDNode(C, base, exp);
   set_predefined_input_for_runtime_call(pow);
@@ -1932,8 +1946,8 @@ bool LibraryCallKit::inline_min_max(vmIntrinsics::ID id) {
     case vmIntrinsics::_minD_strict:
     case vmIntrinsics::_maxD_strict:
       assert(callee()->signature()->size() == 4, "minD/maxD has 2 parameters of size 2 each.");
-      a = argument(0);
-      b = argument(2);
+      a = round_double_node(argument(0));
+      b = round_double_node(argument(2));
       break;
     case vmIntrinsics::_minL:
     case vmIntrinsics::_maxL:
@@ -8696,9 +8710,9 @@ bool LibraryCallKit::inline_fma(vmIntrinsics::ID id) {
   case vmIntrinsics::_fmaD:
     assert(callee()->signature()->size() == 6, "fma has 3 parameters of size 2 each.");
     // no receiver since it is static method
-    a = argument(0);
-    b = argument(2);
-    c = argument(4);
+    a = round_double_node(argument(0));
+    b = round_double_node(argument(2));
+    c = round_double_node(argument(4));
     result = _gvn.transform(new FmaDNode(a, b, c));
     break;
   case vmIntrinsics::_fmaF:

@@ -797,10 +797,12 @@ class os: AllStatic {
   static void* get_default_process_handle();
 
   // Check for static linked agent library
-  static bool find_builtin_agent(JvmtiAgent* agent_lib, const char* sym);
+  static bool find_builtin_agent(JvmtiAgent *agent_lib, const char *syms[],
+                                 size_t syms_len);
 
   // Find agent entry point
-  static void* find_agent_function(JvmtiAgent* agent_lib, bool check_lib, const char* sym);
+  static void *find_agent_function(JvmtiAgent *agent_lib, bool check_lib,
+                                   const char *syms[], size_t syms_len);
 
   // Provide wrapper versions of these functions to guarantee NUL-termination
   // in all cases.
@@ -903,6 +905,10 @@ class os: AllStatic {
 
   // Fills in path to jvm.dll/libjvm.so (used by the Disassembler)
   static void     jvm_path(char *buf, jint buflen);
+
+  // JNI names
+  static void     print_jni_name_prefix_on(outputStream* st, int args_size);
+  static void     print_jni_name_suffix_on(outputStream* st, int args_size);
 
   // Init os specific system properties values
   static void init_system_properties_values();
