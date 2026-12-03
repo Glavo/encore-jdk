@@ -166,17 +166,26 @@ The resulting JDK is in `build/x86-server/images/jdk` and requires i686 with SSE
 The x86 Server VM includes C1 and C2. G1 is unavailable with C2 on x86
 because this port does not implement G1 late barrier expansion.
 
-For the Windows XP compatibility experiment, add
-`--with-yy-thunks=/path/to/YY-Thunks-Objs.zip` to the Windows x86 configure
-command above. Use the [YY-Thunks 1.2.3 Objs release](https://github.com/Chuyu-Team/YY-Thunks/releases/tag/v1.2.3)
-or pass its extracted root directory (the directory containing `objs/`).
-Configure verifies the ZIP before extracting the x86 object and checks the
-object's SHA-256 for either input. The option links `java.exe`, `javaw.exe`, `jli.dll`,
-`java.dll`, and `jvm.dll` with the thunks and sets their PE subsystem
-version to 5.01. The same
-x86 binaries target XP x86 SP3 and WOW64 on XP Professional x64 SP2 and
-Server 2003 x64 SP2. Deployment also requires compatible runtime DLLs and
-verification of the rest of the JDK on each target system.
+For Windows XP compatibility builds, pass
+`--with-yy-thunks=/path/to/YY-Thunks-Objs.zip` or the extracted package root
+(the directory containing `objs/`). Both Windows targets use the same
+[YY-Thunks 1.2.3 Objs release](https://github.com/Chuyu-Team/YY-Thunks/releases/tag/v1.2.3).
+The following commands build a native 64-bit JDK on a Windows x64 host.
+
+```
+bash configure --with-conf-name=windows-x64-yy --with-target-bits=64 --with-yy-thunks=/path/to/YY-Thunks-Objs.zip
+make CONF=windows-x64-yy images
+```
+
+Configure checks the ZIP before extraction, selects the object for the
+target architecture, and verifies its SHA-256. The option applies to
+`java.exe`, `javaw.exe`, `jli.dll`, `java.dll`, and `jvm.dll`. The x86
+build uses PE subsystem 5.01 for XP x86 SP3. XP Professional x64 SP2 and
+Server 2003 x64 SP2 are targets for both the native x64 build (subsystem
+5.02) and the x86 build under WOW64. Deployment requires compatible
+runtime DLLs. For example, an x64 VM built with MSVC 14.44 imports
+`__CxxFrameHandler4` from `vcruntime140_1.dll`. Validate the complete
+JDK on each target system.
 
 ### Building on aarch64
 

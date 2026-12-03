@@ -237,6 +237,16 @@ JDK_RCFLAGS=$(RCFLAGS) \
     -D"JDK_NAME=$(JDK_RC_NAME) $(VERSION_SHORT)" \
     -D"JDK_FVER=$(subst .,$(COMMA),$(VERSION_NUMBER_FOUR_POSITIONS))"
 
+ifneq ($(YY_THUNKS_OBJ), )
+  ifeq ($(call isTargetCpu, x86_64), true)
+    YY_THUNKS_SUBSYSTEM_VERSION := 5.02
+    YY_THUNKS_CRT_ALIAS := YY_ThunksOriginalDllMainCRTStartup=_DllMainCRTStartup
+  else
+    YY_THUNKS_SUBSYSTEM_VERSION := 5.01
+    YY_THUNKS_CRT_ALIAS := _YY_ThunksOriginalDllMainCRTStartup@12=__DllMainCRTStartup@12
+  endif
+endif
+
 # Setup make rules for creating a native binary with suitable defaults
 # for the OpenJDK project. This macro is mostly considered to be an internal
 # support version. Please use SetupJdkLibrary or SetupJdkExecutable instead.
@@ -460,11 +470,11 @@ define SetupJdkNativeCompilationBody
       ifneq ($(STATIC_LIBS), true)
         $1_EXTRA_OBJECT_FILES += $(YY_THUNKS_OBJ)
         $1_LDFLAGS := $$(filter-out -subsystem:%, $$($1_LDFLAGS)) \
-            -subsystem:$$($1_YY_THUNKS_SUBSYSTEM)$(COMMA)5.01
+            -subsystem:$$($1_YY_THUNKS_SUBSYSTEM)$(COMMA)$(YY_THUNKS_SUBSYSTEM_VERSION)
         ifeq ($$($1_TYPE), LIBRARY)
           # Initialize thread-local storage when a DLL is loaded on XP.
           $1_LDFLAGS += -entry:DllMainCRTStartupForYY_Thunks \
-              -alternatename:_YY_ThunksOriginalDllMainCRTStartup@12=__DllMainCRTStartup@12
+              -alternatename:$(YY_THUNKS_CRT_ALIAS)
         endif
       endif
     endif

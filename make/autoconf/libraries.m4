@@ -165,29 +165,38 @@ AC_DEFUN_ONCE([LIB_SETUP_LIBRARIES],
 ])
 
 ################################################################################
-# Optional Windows XP import thunks for the 32-bit launcher and runtime.
+# Optional Windows XP import thunks for the launcher and runtime.
 ################################################################################
 AC_DEFUN_ONCE([LIB_SETUP_YY_THUNKS],
 [
   AC_ARG_WITH(yy-thunks, [AS_HELP_STRING([--with-yy-thunks=<path>],
       [use the YY-Thunks 1.2.3 Objs ZIP or its extracted root directory
-      for the Windows x86 launcher and runtime @<:@disabled@:>@])])
+      for the Windows x86 or x64 launcher and runtime @<:@disabled@:>@])])
 
   YY_THUNKS_OBJ=
   if test -n "$with_yy_thunks" && test "x$with_yy_thunks" != xno; then
-    if test "x$OPENJDK_TARGET_OS:$OPENJDK_TARGET_CPU:$TOOLCHAIN_TYPE" != xwindows:x86:microsoft; then
-      AC_MSG_ERROR([--with-yy-thunks requires a Windows x86 target with the Microsoft toolchain])
-    fi
+    case "$OPENJDK_TARGET_OS:$OPENJDK_TARGET_CPU:$TOOLCHAIN_TYPE" in
+      windows:x86:microsoft)
+        yy_thunks_arch=x86
+        yy_thunks_obj_sha=5a099db07a08c50380c24407e7481376230d737fdc818766b68a3b119de9877b
+        ;;
+      windows:x86_64:microsoft)
+        yy_thunks_arch=x64
+        yy_thunks_obj_sha=cee5640889310990f28520147dc895a559d7c3b1caacd3473047db71ed766ab5
+        ;;
+      *)
+        AC_MSG_ERROR([--with-yy-thunks requires a Windows x86 or x64 target with the Microsoft toolchain])
+        ;;
+    esac
     if test "x$with_yy_thunks" = xyes; then
       AC_MSG_ERROR([--with-yy-thunks requires the Objs ZIP or its extracted root directory])
     fi
     yy_thunks_package="$with_yy_thunks"
     UTIL_FIXUP_PATH([yy_thunks_package])
     UTIL_REQUIRE_PROGS(SHA256SUM, sha256sum)
-    yy_thunks_member=objs/x86/YY_Thunks_for_WinXP.obj
-    yy_thunks_obj_sha=5a099db07a08c50380c24407e7481376230d737fdc818766b68a3b119de9877b
+    yy_thunks_member=objs/$yy_thunks_arch/YY_Thunks_for_WinXP.obj
     yy_thunks_zip_sha=4dc68ec8784e0afed7284e4393aec672873608161c3a5ae52faf618875d95b81
-    AC_MSG_CHECKING([for the YY-Thunks 1.2.3 x86 Windows XP object])
+    AC_MSG_CHECKING([for the YY-Thunks 1.2.3 $yy_thunks_arch Windows XP object])
     if test -d "$yy_thunks_package"; then
       YY_THUNKS_OBJ="$yy_thunks_package/$yy_thunks_member"
       if ! $ECHO "$yy_thunks_obj_sha  $YY_THUNKS_OBJ" | $SHA256SUM -c --status; then

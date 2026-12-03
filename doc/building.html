@@ -362,17 +362,22 @@ make CONF=x86-server images</code></pre>
 requires i686 with SSE2.
 The x86 Server VM includes C1 and C2. G1 is unavailable with C2 on x86
 because this port does not implement G1 late barrier expansion.</p>
-<p>For the Windows XP compatibility experiment, add
-<code>--with-yy-thunks=/path/to/YY-Thunks-Objs.zip</code> to the Windows x86 configure
-command above. Use the <a href="https://github.com/Chuyu-Team/YY-Thunks/releases/tag/v1.2.3">YY-Thunks 1.2.3 Objs release</a>
-or pass its extracted root directory (the directory containing <code>objs/</code>).
-Configure verifies the ZIP before extracting the x86 object and checks the
-object's SHA-256 for either input. The option links <code>java.exe</code>, <code>javaw.exe</code>, <code>jli.dll</code>,
-<code>java.dll</code>, and <code>jvm.dll</code> with the thunks and sets their PE subsystem
-version to 5.01. The same
-x86 binaries target XP x86 SP3 and WOW64 on XP Professional x64 SP2 and
-Server 2003 x64 SP2. Deployment also requires compatible runtime DLLs and
-verification of the rest of the JDK on each target system.</p>
+<p>For Windows XP compatibility builds, pass
+<code>--with-yy-thunks=/path/to/YY-Thunks-Objs.zip</code> or the extracted package root
+(the directory containing <code>objs/</code>). Both Windows targets use the same
+<a href="https://github.com/Chuyu-Team/YY-Thunks/releases/tag/v1.2.3">YY-Thunks 1.2.3 Objs release</a>.
+The following commands build a native 64-bit JDK on a Windows x64 host.</p>
+<pre><code>bash configure --with-conf-name=windows-x64-yy --with-target-bits=64 --with-yy-thunks=/path/to/YY-Thunks-Objs.zip
+make CONF=windows-x64-yy images</code></pre>
+<p>Configure checks the ZIP before extraction, selects the object for the
+target architecture, and verifies its SHA-256. The option applies to
+<code>java.exe</code>, <code>javaw.exe</code>, <code>jli.dll</code>, <code>java.dll</code>, and <code>jvm.dll</code>. The x86
+build uses PE subsystem 5.01 for XP x86 SP3. XP Professional x64 SP2 and
+Server 2003 x64 SP2 are targets for both the native x64 build (subsystem
+5.02) and the x86 build under WOW64. Deployment requires compatible
+runtime DLLs. For example, an x64 VM built with MSVC 14.44 imports
+<code>__CxxFrameHandler4</code> from <code>vcruntime140_1.dll</code>. Validate the complete
+JDK on each target system.</p>
 <h3 id="building-on-aarch64">Building on aarch64</h3>
 <p>At a minimum, a machine with 8 cores is advisable, as well as 8 GB of
 RAM. (The more cores to use, the more memory you need.) At least 6 GB of
