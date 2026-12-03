@@ -32,6 +32,7 @@ include LauncherCommon.gmk
 ################################################################################
 
 $(eval $(call SetupBuildLauncher, jshell, \
+    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),console), \
     MAIN_CLASS := jdk.internal.jshell.tool.JShellToolProvider, \
     EXPAND_CLASSPATH_WILDCARDS := true, \
 ))
