@@ -290,6 +290,8 @@ JDK_RCFLAGS=$(RCFLAGS) \
 #     the origin flags
 #   DEFAULT_VERSIONINFO_RESOURCE -- if false, do not set the default
 #     VERSIONINFO_RESOURCE
+#   YY_THUNKS_SUBSYSTEM -- PE subsystem for a binary that uses YY-Thunks when
+#     configured for Windows XP ("console" or "windows")
 #
 SetupJdkNativeCompilation = $(NamedParamsMacroTemplate)
 define SetupJdkNativeCompilationBody
@@ -452,6 +454,21 @@ define SetupJdkNativeCompilationBody
   # APPEND_LDFLAGS, if it exists, must be set after the origin flags
   # This is a workaround to keep existing behavior
   $1_LDFLAGS += $$($1_APPEND_LDFLAGS)
+
+  ifneq ($(YY_THUNKS_OBJ), )
+    ifneq ($$($1_YY_THUNKS_SUBSYSTEM), )
+      ifneq ($(STATIC_LIBS), true)
+        $1_EXTRA_OBJECT_FILES += $(YY_THUNKS_OBJ)
+        $1_LDFLAGS := $$(filter-out -subsystem:%, $$($1_LDFLAGS)) \
+            -subsystem:$$($1_YY_THUNKS_SUBSYSTEM)$(COMMA)5.01
+        ifeq ($$($1_TYPE), LIBRARY)
+          # Initialize thread-local storage when a DLL is loaded on XP.
+          $1_LDFLAGS += -entry:DllMainCRTStartupForYY_Thunks \
+              -alternatename:_YY_ThunksOriginalDllMainCRTStartup@12=__DllMainCRTStartup@12
+        endif
+      endif
+    endif
+  endif
 
   # Since we reuse the rule name ($1), all our arguments will pass through.
   # We lose in transparency, but gain in brevity in this call...

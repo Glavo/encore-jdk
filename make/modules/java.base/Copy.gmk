@@ -185,6 +185,10 @@ ifneq ($(TOOLCHAIN_TYPE), gcc)
   LEGAL_EXCLUDES += gcc.md
 endif
 
+ifeq ($(YY_THUNKS_OBJ), )
+  LEGAL_EXCLUDES += yy-thunks.md
+endif
+
 $(eval $(call SetupCopyLegalFiles, COPY_LEGAL, \
     EXCLUDES := $(LEGAL_EXCLUDES), \
 ))

@@ -144,6 +144,7 @@ define SetupBuildLauncherBody
 
   $$(eval $$(call SetupJdkExecutable, BUILD_LAUNCHER_$1, \
       NAME := $1, \
+      YY_THUNKS_SUBSYSTEM := $$($1_YY_THUNKS_SUBSYSTEM), \
       EXTRA_FILES := $$($1_EXTRA_FILES), \
       OPTIMIZATION := $$($1_OPTIMIZATION), \
       CFLAGS := $$(LAUNCHER_CFLAGS) \

@@ -120,6 +120,7 @@ AC_DEFUN_ONCE([LIB_SETUP_LIBRARIES],
   LIB_SETUP_LIBFFI
   LIB_SETUP_MISC_LIBS
   LIB_SETUP_X11
+  LIB_SETUP_YY_THUNKS
 
   LIB_TESTS_SETUP_GTEST
 
@@ -161,6 +162,38 @@ AC_DEFUN_ONCE([LIB_SETUP_LIBRARIES],
   AC_SUBST(JVM_LIBS)
   AC_SUBST(OPENJDK_BUILD_JDKLIB_LIBS)
   AC_SUBST(OPENJDK_BUILD_JVM_LIBS)
+])
+
+################################################################################
+# Optional Windows XP import thunks for the 32-bit launcher and runtime.
+################################################################################
+AC_DEFUN_ONCE([LIB_SETUP_YY_THUNKS],
+[
+  AC_ARG_WITH(yy-thunks, [AS_HELP_STRING([--with-yy-thunks=<file>],
+      [link the Windows x86 launcher and runtime with the YY-Thunks 1.2.3 x86
+      YY_Thunks_for_WinXP.obj @<:@disabled@:>@])])
+
+  YY_THUNKS_OBJ=
+  if test -n "$with_yy_thunks" && test "x$with_yy_thunks" != xno; then
+    if test "x$OPENJDK_TARGET_OS:$OPENJDK_TARGET_CPU:$TOOLCHAIN_TYPE" != xwindows:x86:microsoft; then
+      AC_MSG_ERROR([--with-yy-thunks requires a Windows x86 target with the Microsoft toolchain])
+    fi
+    if test "x$with_yy_thunks" = xyes; then
+      AC_MSG_ERROR([--with-yy-thunks requires the path to the x86 YY_Thunks_for_WinXP.obj])
+    fi
+    YY_THUNKS_OBJ="$with_yy_thunks"
+    UTIL_FIXUP_PATH([YY_THUNKS_OBJ])
+    UTIL_REQUIRE_PROGS(SHA256SUM, sha256sum)
+    AC_MSG_CHECKING([for the YY-Thunks 1.2.3 x86 Windows XP object])
+    if test -f "$YY_THUNKS_OBJ" && \
+        test "`$SHA256SUM "$YY_THUNKS_OBJ" | $CUT -d ' ' -f 1`" = \
+            5a099db07a08c50380c24407e7481376230d737fdc818766b68a3b119de9877b; then
+      AC_MSG_RESULT([$YY_THUNKS_OBJ])
+    else
+      AC_MSG_ERROR([Expected the x86 YY_Thunks_for_WinXP.obj from the YY-Thunks 1.2.3 release])
+    fi
+  fi
+  AC_SUBST(YY_THUNKS_OBJ)
 ])
 
 ################################################################################
