@@ -313,13 +313,26 @@ tcp_ping4(JNIEnv *env, SOCKETADDRESS *sa, SOCKETADDRESS *netif, jint timeout,
  */
 static jboolean
 ping4(JNIEnv *env, HANDLE hIcmpFile, SOCKETADDRESS *sa,
-      SOCKETADDRESS *netif, jint timeout)
+      SOCKETADDRESS *netif, jint timeout, jint ttl)
 {
+    typedef DWORD (WINAPI *SendEcho2ExFunc)(HANDLE, HANDLE, FARPROC, PVOID,
+            IPAddr, IPAddr, LPVOID, WORD, PIP_OPTION_INFORMATION, LPVOID, DWORD, DWORD);
+    SendEcho2ExFunc sendEcho2Ex = NULL;
     DWORD dwRetVal = 0;
     char SendData[32] = {0};
     LPVOID ReplyBuffer = NULL;
     DWORD ReplySize = 0;
     jboolean ret = JNI_FALSE;
+
+    if (netif != NULL) {
+        sendEcho2Ex = (SendEcho2ExFunc)GetProcAddress(GetModuleHandleW(L"iphlpapi.dll"),
+                                                      "IcmpSendEcho2Ex");
+        if (sendEcho2Ex == NULL) {
+            // On XP only the TCP probe can bind to the requested interface.
+            IcmpCloseHandle(hIcmpFile);
+            return tcp_ping4(env, sa, netif, timeout, ttl);
+        }
+    }
 
     // See https://msdn.microsoft.com/en-us/library/aa366050%28VS.85%29.aspx
     // or https://msdn.microsoft.com/en-us/library/windows/desktop/aa366051%28v=vs.85%29.aspx
@@ -352,18 +365,10 @@ ping4(JNIEnv *env, HANDLE hIcmpFile, SOCKETADDRESS *sa,
                                 // api behaves inconsistently.
                                 (timeout < 1000) ? 1000 : timeout); // DWORD Timeout
     } else {
-        dwRetVal = IcmpSendEcho2Ex(hIcmpFile,  // HANDLE IcmpHandle,
-                                   NULL,       // HANDLE Event
-                                   NULL,       // PIO_APC_ROUTINE ApcRoutine
-                                   NULL,       // ApcContext
-                                   netif->sa4.sin_addr.s_addr, // IPAddr SourceAddress,
-                                   sa->sa4.sin_addr.s_addr, // IPAddr DestinationAddress,
-                                   SendData,   // LPVOID RequestData,
-                                   sizeof(SendData), // WORD RequestSize,
-                                   NULL,       // PIP_OPTION_INFORMATION RequestOptions,
-                                   ReplyBuffer,// LPVOID ReplyBuffer,
-                                   ReplySize,  // DWORD ReplySize,
-                                   (timeout < 1000) ? 1000 : timeout); // DWORD Timeout
+        dwRetVal = sendEcho2Ex(hIcmpFile, NULL, NULL, NULL,
+                               netif->sa4.sin_addr.s_addr, sa->sa4.sin_addr.s_addr,
+                               SendData, sizeof(SendData), NULL, ReplyBuffer, ReplySize,
+                               (timeout < 1000) ? 1000 : timeout);
     }
 
     if (dwRetVal == 0) { // if the call failed
@@ -483,6 +488,6 @@ Java_java_net_Inet4AddressImpl_isReachable0(JNIEnv *env, jobject this,
         }
     } else {
         // It didn't fail, so we can use ICMP.
-        return ping4(env, hIcmpFile, &sa, netif, timeout);
+        return ping4(env, hIcmpFile, &sa, netif, timeout, ttl);
     }
 }

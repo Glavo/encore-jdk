@@ -44,6 +44,38 @@ BOOL AwtClipboard::isGettingOwnership = FALSE;
 volatile jmethodID AwtClipboard::handleContentsChangedMID;
 volatile BOOL AwtClipboard::isClipboardViewerRegistered = FALSE;
 
+static HWND nextClipboardViewer = NULL;
+static bool inClipboardViewerChain = false;
+
+static decltype(&::GetUpdatedClipboardFormats) getUpdatedClipboardFormats() {
+    static const auto function = reinterpret_cast<decltype(&::GetUpdatedClipboardFormats)>(
+            ::GetProcAddress(::GetModuleHandleW(L"user32.dll"), "GetUpdatedClipboardFormats"));
+    return function;
+}
+
+static void registerLegacyClipboardViewer() {
+    HWND hwnd = AwtToolkit::GetInstance().GetHWnd();
+    // SetClipboardViewer can deliver the initial WM_DRAWCLIPBOARD before returning.
+    inClipboardViewerChain = true;
+    nextClipboardViewer = ::SetClipboardViewer(hwnd);
+}
+
+void AwtClipboard::WmClipboardViewerMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    if (!inClipboardViewerChain) {
+        return;
+    }
+    if (message == WM_CHANGECBCHAIN && reinterpret_cast<HWND>(wParam) == nextClipboardViewer) {
+        nextClipboardViewer = reinterpret_cast<HWND>(lParam);
+        return;
+    }
+    if (message == WM_DRAWCLIPBOARD) {
+        ::PostMessage(hwnd, WM_CLIPBOARDUPDATE, 0, 0);
+    }
+    if (nextClipboardViewer != NULL) {
+        ::SendMessageTimeout(nextClipboardViewer, message, wParam, lParam, SMTO_ABORTIFHUNG, 1000, NULL);
+    }
+}
+
 #define GALLOCFLG (GMEM_DDESHARE | GMEM_MOVEABLE | GMEM_ZEROINIT)
 
 /************************************************************************
@@ -77,7 +109,11 @@ void AwtClipboard::RegisterClipboardViewer(JNIEnv *env, jobject jclipboard) {
             env->GetMethodID(cls, "handleContentsChanged", "()V");
     DASSERT(AwtClipboard::handleContentsChangedMID != NULL);
 
-    ::AddClipboardFormatListener(AwtToolkit::GetInstance().GetHWnd());
+    if (getUpdatedClipboardFormats() != NULL) {
+        ::AddClipboardFormatListener(AwtToolkit::GetInstance().GetHWnd());
+    } else {
+        AwtToolkit::GetInstance().InvokeFunction(registerLegacyClipboardViewer);
+    }
     isClipboardViewerRegistered = TRUE;
 }
 
@@ -85,7 +121,14 @@ void AwtClipboard::UnregisterClipboardViewer(JNIEnv *env) {
     TRY;
 
     if (isClipboardViewerRegistered) {
-        ::RemoveClipboardFormatListener(AwtToolkit::GetInstance().GetHWnd());
+        HWND hwnd = AwtToolkit::GetInstance().GetHWnd();
+        if (inClipboardViewerChain) {
+            ::ChangeClipboardChain(hwnd, nextClipboardViewer);
+            inClipboardViewerChain = false;
+            nextClipboardViewer = NULL;
+        } else {
+            ::RemoveClipboardFormatListener(hwnd);
+        }
         isClipboardViewerRegistered = FALSE;
     }
 
@@ -294,30 +337,68 @@ Java_sun_awt_windows_WClipboard_getClipboardFormats
 {
     TRY;
 
-    unsigned int cFormats = 128; // Allocate enough space to hold all
-    unsigned int pcFormatsOut = 0;
-    unsigned int lpuiFormats[128] = { 0 };
-
-    VERIFY(::GetUpdatedClipboardFormats(lpuiFormats, 128, &pcFormatsOut));
-
-    jlongArray formats = env->NewLongArray(pcFormatsOut);
-    if (formats == NULL) {
-        throw std::bad_alloc();
+    struct FormatBuffer {
+        UINT *data = NULL;
+        UINT capacity = 0;
+        ~FormatBuffer() { free(data); }
+        void resize(UINT size) {
+            data = static_cast<UINT *>(SAFE_SIZE_ARRAY_REALLOC(safe_Realloc, data, size, sizeof(UINT)));
+            capacity = size;
+        }
+    } formats;
+    formats.resize(128);
+    UINT count = 0;
+    const auto getUpdatedFormats = getUpdatedClipboardFormats();
+    if (getUpdatedFormats != NULL) {
+        while (!getUpdatedFormats(formats.data, formats.capacity, &count)) {
+            if (::GetLastError() != ERROR_INSUFFICIENT_BUFFER || count <= formats.capacity) {
+                JNU_ThrowByName(env, "java/lang/IllegalStateException", "cannot get clipboard formats");
+                return NULL;
+            }
+            formats.resize(count);
+        }
+    } else {
+        // XP requires the calling thread to open the clipboard before enumerating it.
+        // getData() already holds it, while a flavor listener queries it independently.
+        struct ClipboardCloser {
+            bool openedHere = false;
+            ~ClipboardCloser() { if (openedHere) ::CloseClipboard(); }
+        } closer;
+        ::SetLastError(ERROR_SUCCESS);
+        UINT format = ::EnumClipboardFormats(0);
+        if (format == 0 && ::GetLastError() == ERROR_CLIPBOARD_NOT_OPEN) {
+            if (!::OpenClipboard(NULL)) {
+                JNU_ThrowByName(env, "java/lang/IllegalStateException", "cannot open system clipboard");
+                return NULL;
+            }
+            closer.openedHere = true;
+            ::SetLastError(ERROR_SUCCESS);
+            format = ::EnumClipboardFormats(0);
+        }
+        while (format != 0) {
+            if (count == formats.capacity) {
+                formats.resize(count * 2);
+            }
+            formats.data[count++] = format;
+            format = ::EnumClipboardFormats(format);
+        }
+        if (::GetLastError() != ERROR_SUCCESS) {
+            JNU_ThrowByName(env, "java/lang/IllegalStateException", "cannot get clipboard formats");
+            return NULL;
+        }
     }
-    if (pcFormatsOut == 0) {
-        return formats;
+    jlongArray result = env->NewLongArray(count);
+    if (result != NULL && count != 0) {
+        jlong *values = env->GetLongArrayElements(result, NULL);
+        if (values == NULL) {
+            return NULL;
+        }
+        for (UINT i = 0; i < count; ++i) {
+            values[i] = formats.data[i];
+        }
+        env->ReleaseLongArrayElements(result, values, 0);
     }
-    jboolean isCopy;
-    jlong *lFormats = env->GetLongArrayElements(formats, &isCopy),
-        *saveFormats = lFormats;
-
-    for (unsigned int i = 0; i < pcFormatsOut; i++, lFormats++) {
-        *lFormats = lpuiFormats[i];
-    }
-
-    env->ReleaseLongArrayElements(formats, saveFormats, 0);
-
-    return formats;
+    return result;
 
     CATCH_BAD_ALLOC_RET(NULL);
 }

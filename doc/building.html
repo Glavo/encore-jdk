@@ -378,14 +378,16 @@ Server 2003 x64 SP2 are targets for both the native x64 build (subsystem
 requires compatible runtime DLLs. For example, an x64 VM built with MSVC 14.44 imports
 <code>__CxxFrameHandler4</code> from <code>vcruntime140_1.dll</code>. Validate the complete
 JDK on each target system.</p>
-<p>To use the system <code>msvcrt.dll</code> for the Windows XP startup path, add
+<p>To link against the Windows XP system <code>msvcrt.dll</code>, add
 <code>--with-vc-ltl=/path/to/VC-LTL</code> to the configure command with
 <code>--with-yy-thunks</code>. Extract the <a href="https://github.com/Chuyu-Team/VC-LTL5/releases/tag/v5.3.1">VC-LTL 5.3.1 binary release</a>
 and pass the directory containing <code>TargetPlatform/</code>. Configure selects
 <code>5.1.2600.0/Win32</code> for x86 or <code>5.2.3790.0/x64</code> for x64.
-This option also applies to <code>jimage.dll</code>, which HotSpot loads to read the
-module image. Other native modules still use the standard MSVC runtime,
-so keep the runtime DLLs in full JDK images.</p>
+The option covers the startup files listed above, <code>jimage.dll</code>, <code>net.dll</code>,
+<code>nio.dll</code>, <code>zip.dll</code>, the Windows desktop and accessibility libraries and
+tools, and <code>jpackage</code> and its app-image launchers. Keep the MSVC runtime
+DLLs in full JDK images for other native components, including the Windows
+installer helpers.</p>
 <h3 id="building-on-aarch64">Building on aarch64</h3>
 <p>At a minimum, a machine with 8 cores is advisable, as well as 8 GB of
 RAM. (The more cores to use, the more memory you need.) At least 6 GB of

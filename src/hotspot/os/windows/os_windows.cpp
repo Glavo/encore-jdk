@@ -986,41 +986,24 @@ int os::active_processor_count() {
   SYSTEM_INFO si;
   GetSystemInfo(&si);
 
-  USHORT group_count = 0;
-  bool use_process_affinity_mask = false;
-  bool got_process_group_affinity = false;
-
-  if (GetProcessGroupAffinity(GetCurrentProcess(), &group_count, nullptr) == 0) {
-    DWORD last_error = GetLastError();
-    if (last_error == ERROR_INSUFFICIENT_BUFFER) {
-      if (group_count > 0) {
-        got_process_group_affinity = true;
-
-        if (group_count == 1) {
-          use_process_affinity_mask = true;
-        }
-      } else {
-        warning("Unexpected group count of 0 from GetProcessGroupAffinity.");
-        assert(false, "Group count must not be 0.");
-      }
-    } else {
-      char buf[512];
-      size_t buf_len = os::lasterror(buf, sizeof(buf));
-      warning("Attempt to get process group affinity failed: %s", buf_len != 0 ? buf : "<unknown error>");
-    }
-  } else {
-    warning("Unexpected GetProcessGroupAffinity success result.");
-    assert(false, "Unexpected GetProcessGroupAffinity success result");
+  // One slot handles a single group, including the XP fallback. For multiple
+  // groups the API reports the required count, which is all we need here.
+  USHORT group;
+  USHORT group_count = 1;
+  if (!GetProcessGroupAffinity(GetCurrentProcess(), &group_count, &group) &&
+      GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
+    char buf[512];
+    size_t buf_len = os::lasterror(buf, sizeof(buf));
+    warning("Attempt to get process group affinity failed: %s", buf_len != 0 ? buf : "<unknown error>");
+    return si.dwNumberOfProcessors;
   }
-
-  // Fall back to SYSTEM_INFO.dwNumberOfProcessors if the process group affinity could not be determined.
-  if (!got_process_group_affinity) {
+  if (group_count == 0) {
+    warning("Unexpected group count of 0 from GetProcessGroupAffinity.");
+    assert(false, "Group count must not be 0.");
     return si.dwNumberOfProcessors;
   }
 
-  // If the process it not in a job and the process group affinity is exactly 1 group
-  // then get the number of available logical processors from the process affinity mask
-  if (use_process_affinity_mask) {
+  if (group_count == 1) {
     DWORD_PTR lpProcessAffinityMask = 0;
     DWORD_PTR lpSystemAffinityMask = 0;
     if (GetProcessAffinityMask(GetCurrentProcess(), &lpProcessAffinityMask, &lpSystemAffinityMask) != 0) {
@@ -4180,7 +4163,9 @@ DWORD os::win32::active_processors_in_job_object(DWORD* active_processor_groups)
     return 0;
   }
 
-  if (!is_in_job_object) {
+  // JobObjectGroupInformationEx is available starting with Windows 8.
+  // On older systems the caller can still query the process affinity mask.
+  if (!is_in_job_object || !IsWindows8OrGreater()) {
     return 0;
   }
 

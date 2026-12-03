@@ -53,7 +53,7 @@ static jfieldID nameserversID;
  * for each adapter on the system. Returned in *adapters.
  * Buffer is malloc'd and must be freed (unless error returned)
  */
-static int getAdapters (JNIEnv *env, int flags, IP_ADAPTER_ADDRESSES **adapters) {
+int NET_GetAdapters(JNIEnv *env, ULONG family, ULONG flags, IP_ADAPTER_ADDRESSES **adapters) {
     DWORD ret;
     IP_ADAPTER_ADDRESSES *adapterInfo;
     ULONG len;
@@ -69,7 +69,7 @@ static int getAdapters (JNIEnv *env, int flags, IP_ADAPTER_ADDRESSES **adapters)
     }
 
     len = BUFF_SIZE;
-    ret = GetAdaptersAddresses(AF_UNSPEC, flags, NULL, adapterInfo, &len);
+    ret = GetAdaptersAddresses(family, flags, NULL, adapterInfo, &len);
 
     for (try = 0; ret == ERROR_BUFFER_OVERFLOW && try < MAX_TRIES; ++try) {
         IP_ADAPTER_ADDRESSES * newAdapterInfo = NULL;
@@ -87,7 +87,7 @@ static int getAdapters (JNIEnv *env, int flags, IP_ADAPTER_ADDRESSES **adapters)
 
         adapterInfo = newAdapterInfo;
 
-        ret = GetAdaptersAddresses(AF_UNSPEC, flags, NULL, adapterInfo, &len);
+        ret = GetAdaptersAddresses(family, flags, NULL, adapterInfo, &len);
     }
 
     if (ret != ERROR_SUCCESS) {
@@ -187,7 +187,7 @@ static int loadConfig(JNIEnv *env, char *sl, char *ns) {
     flags |= GAA_FLAG_SKIP_ANYCAST;
     flags |= GAA_FLAG_SKIP_MULTICAST;
     flags |= GAA_FLAG_SKIP_FRIENDLY_NAME;
-    ret = getAdapters(env, flags, &adapters);
+    ret = NET_GetAdapters(env, AF_UNSPEC, flags, &adapters);
 
     if (ret != ERROR_SUCCESS) {
         return STS_ERROR;

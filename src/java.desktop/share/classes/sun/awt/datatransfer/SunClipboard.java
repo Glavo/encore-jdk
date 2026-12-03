@@ -352,7 +352,12 @@ public abstract class SunClipboard extends Clipboard
         flavorListeners.add(listener);
 
         if (numberOfFlavorListeners++ == 0) {
-            this.currentFormats = getClipboardFormats();
+            try {
+                this.currentFormats = getClipboardFormats();
+            } catch (IllegalStateException clipboardBusy) {
+                // Establish the initial formats on the next clipboard notification.
+                this.currentFormats = null;
+            }
 
             registerClipboardViewerChecked();
         }

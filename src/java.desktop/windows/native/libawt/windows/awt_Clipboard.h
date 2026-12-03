@@ -55,6 +55,7 @@ public:
 
     static void LostOwnership(JNIEnv *env);
     static void WmClipboardUpdate(JNIEnv *env);
+    static void WmClipboardViewerMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
     static void RegisterClipboardViewer(JNIEnv *env, jobject jclipboard);
     static void UnregisterClipboardViewer(JNIEnv *env);
 };

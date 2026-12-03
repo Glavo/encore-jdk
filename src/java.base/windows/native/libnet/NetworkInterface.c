@@ -24,6 +24,8 @@
  */
 #include "net_util.h"
 #include "NetworkInterface.h"
+#include "jdk_util.h"
+#include <stdint.h>
 
 #include "java_net_InetAddress.h"
 #include "java_net_NetworkInterface.h"
@@ -56,6 +58,103 @@ jfieldID ni_ibaddressID;        /* InterfaceAddress.address */
 jfieldID ni_ibbroadcastID;      /* InterfaceAddress.broadcast */
 jfieldID ni_ibmaskID;           /* InterfaceAddress.maskLength */
 
+typedef NETIO_STATUS (WINAPI *GetAnycastTableFunc)(ADDRESS_FAMILY, MIB_ANYCASTIPADDRESS_TABLE **);
+static GetAnycastTableFunc getAnycastTable;
+
+/* XP returns the on-link prefixes separately from the unicast addresses. */
+static UINT8 getAdapterPrefix(const SOCKADDR *address, const IP_ADAPTER_PREFIX *prefix) {
+    UINT8 best = NO_PREFIX;
+    BOOL ipv4 = address->sa_family == AF_INET;
+    const BYTE *addr = INETADDR_ADDRESS(address);
+    for (; prefix != NULL; prefix = prefix->Next) {
+        const SOCKADDR *network = prefix->Address.lpSockaddr;
+        ULONG bits = prefix->PrefixLength;
+        if (network != NULL && network->sa_family == address->sa_family &&
+                bits <= (ipv4 ? 32U : 128U) && (best == NO_PREFIX || bits > best)) {
+            const BYTE *subnet = INETADDR_ADDRESS(network);
+            ULONG bytes = bits / 8;
+            ULONG rest = bits % 8;
+            if (memcmp(addr, subnet, bytes) == 0 && (rest == 0 ||
+                    ((addr[bytes] ^ subnet[bytes]) >> (8 - rest)) == 0)) {
+                best = (UINT8)bits;
+            }
+        }
+    }
+    return best;
+}
+
+static void *allocateAddressTable(size_t headerSize, size_t count, size_t rowSize) {
+    if (count > (SIZE_MAX - headerSize) / rowSize) {
+        return NULL;
+    }
+    return calloc(1, headerSize + count * rowSize);
+}
+
+static BOOL getAdapterAddressTables(JNIEnv *env, ADDRESS_FAMILY family,
+        MIB_UNICASTIPADDRESS_TABLE **uniAddrs, MIB_ANYCASTIPADDRESS_TABLE **anyAddrs) {
+    IP_ADAPTER_ADDRESSES *adapters, *adapter;
+    IP_ADAPTER_UNICAST_ADDRESS *uni;
+    IP_ADAPTER_ANYCAST_ADDRESS *any;
+    size_t uniCount = 0, anyCount = 0;
+    ULONG flags = GAA_FLAG_INCLUDE_PREFIX | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    if (NET_GetAdapters(env, family, flags, &adapters) != ERROR_SUCCESS) {
+        return FALSE;
+    }
+    for (adapter = adapters; adapter != NULL; adapter = adapter->Next) {
+        for (uni = adapter->FirstUnicastAddress; uni != NULL; uni = uni->Next) {
+            uniCount++;
+        }
+        for (any = adapter->FirstAnycastAddress; any != NULL; any = any->Next) {
+            anyCount++;
+        }
+    }
+    *uniAddrs = allocateAddressTable(offsetof(MIB_UNICASTIPADDRESS_TABLE, Table),
+                                     uniCount, sizeof(MIB_UNICASTIPADDRESS_ROW));
+    *anyAddrs = allocateAddressTable(offsetof(MIB_ANYCASTIPADDRESS_TABLE, Table),
+                                     anyCount, sizeof(MIB_ANYCASTIPADDRESS_ROW));
+    if (*uniAddrs == NULL || *anyAddrs == NULL) {
+        free(*uniAddrs);
+        free(*anyAddrs);
+        free(adapters);
+        JNU_ThrowOutOfMemoryError(env, "native heap");
+        return FALSE;
+    }
+    for (adapter = adapters; adapter != NULL; adapter = adapter->Next) {
+        NET_LUID luid;
+        NET_IFINDEX index = adapter->IfIndex != 0 ? adapter->IfIndex : adapter->Ipv6IfIndex;
+        BOOL hasAddressPrefix = adapter->Length >= RTL_SIZEOF_THROUGH_FIELD(IP_ADAPTER_ADDRESSES, Luid);
+        if (ConvertInterfaceIndexToLuid(index, &luid) != NO_ERROR) {
+            /* The interface disappeared since GetAdaptersAddresses took the snapshot. */
+            continue;
+        }
+        for (uni = adapter->FirstUnicastAddress; uni != NULL; uni = uni->Next) {
+            MIB_UNICASTIPADDRESS_ROW *row = &(*uniAddrs)->Table[(*uniAddrs)->NumEntries++];
+            SOCKETADDRESS_COPY(&row->Address, uni->Address.lpSockaddr);
+            row->InterfaceLuid = luid;
+            row->DadState = uni->DadState;
+            row->OnLinkPrefixLength = hasAddressPrefix
+                    ? uni->OnLinkPrefixLength : getAdapterPrefix(uni->Address.lpSockaddr, adapter->FirstPrefix);
+        }
+        for (any = adapter->FirstAnycastAddress; any != NULL; any = any->Next) {
+            MIB_ANYCASTIPADDRESS_ROW *row = &(*anyAddrs)->Table[(*anyAddrs)->NumEntries++];
+            SOCKETADDRESS_COPY(&row->Address, any->Address.lpSockaddr);
+            row->InterfaceLuid = luid;
+        }
+    }
+    free(adapters);
+    return TRUE;
+}
+
+static void freeAddressTables(MIB_UNICASTIPADDRESS_TABLE *uni, MIB_ANYCASTIPADDRESS_TABLE *any) {
+    if (getAnycastTable == NULL) {
+        free(uni);
+        free(any);
+    } else {
+        FreeMibTable(uni);
+        FreeMibTable(any);
+    }
+}
+
 /*
  * Gets the unicast and anycast IP address tables.
  * If an error occurs while fetching a table,
@@ -68,6 +167,9 @@ static BOOL getAddressTables(
     ULONG apiRetVal;
     ADDRESS_FAMILY addrFamily = ipv6_available() ? AF_UNSPEC : AF_INET;
 
+    if (getAnycastTable == NULL) {
+        return getAdapterAddressTables(env, addrFamily, uniAddrs, anyAddrs);
+    }
     apiRetVal = GetUnicastIpAddressTable(addrFamily, uniAddrs);
     if (apiRetVal != NO_ERROR) {
         SetLastError(apiRetVal);
@@ -75,7 +177,7 @@ static BOOL getAddressTables(
                 env, JNU_JAVANETPKG "SocketException", "GetUnicastIpAddressTable");
         return FALSE;
     }
-    apiRetVal = GetAnycastIpAddressTable(addrFamily, anyAddrs);
+    apiRetVal = getAnycastTable(addrFamily, anyAddrs);
     if (apiRetVal != NO_ERROR) {
         FreeMibTable(*uniAddrs);
         SetLastError(apiRetVal);
@@ -223,15 +325,16 @@ static jobject createNetworkInterface(
             if (addrsCurrent->PrefixLength != NO_PREFIX) {
                 (*env)->SetShortField(
                         env, bindAddr, ni_ibmaskID, addrsCurrent->PrefixLength);
-                apiRetVal = ConvertLengthToIpv4Mask(addrsCurrent->PrefixLength, &mask);
-                if (apiRetVal != NO_ERROR) {
+                if (addrsCurrent->PrefixLength > 32) {
                     freeNetaddrs(addrsHead);
-                    SetLastError(apiRetVal);
+                    SetLastError(ERROR_INVALID_PARAMETER);
                     NET_ThrowByNameWithLastError(
                             env, JNU_JAVANETPKG "SocketException",
-                            "ConvertLengthToIpv4Mask");
+                            "Invalid IPv4 prefix length");
                     return NULL;
                 }
+                mask = addrsCurrent->PrefixLength == 0 ? 0 :
+                        htonl(0xffffffffUL << (32 - addrsCurrent->PrefixLength));
                 bcastAddr = (*env)->NewObject(env, ia4_class, ia4_ctrID);
                 if (bcastAddr == NULL) {
                     freeNetaddrs(addrsHead);
@@ -356,8 +459,7 @@ static jobject createNetworkInterfaceForSingleRow(
     netifObj = createNetworkInterfaceForSingleRowWithTables(
             env, ifRow, uniAddrs, anyAddrs);
 
-    FreeMibTable(uniAddrs);
-    FreeMibTable(anyAddrs);
+    freeAddressTables(uniAddrs, anyAddrs);
 
     return netifObj;
 }
@@ -445,8 +547,7 @@ JNIEXPORT jobject JNICALL Java_java_net_NetworkInterface_getByInetAddress0(
     }
 
     done:
-    FreeMibTable(uniAddrs);
-    FreeMibTable(anyAddrs);
+    freeAddressTables(uniAddrs, anyAddrs);
     return result;
 }
 
@@ -484,8 +585,7 @@ JNIEXPORT jboolean JNICALL Java_java_net_NetworkInterface_boundInetAddress0(
     }
 
     done:
-    FreeMibTable(uniAddrs);
-    FreeMibTable(anyAddrs);
+    freeAddressTables(uniAddrs, anyAddrs);
     return result;
 }
 
@@ -527,8 +627,7 @@ JNIEXPORT jobjectArray JNICALL Java_java_net_NetworkInterface_getAll(
                 env, &(ifTable->Table[i]), uniAddrs, anyAddrs);
         if (ifObj == NULL) {
             FreeMibTable(ifTable);
-            FreeMibTable(uniAddrs);
-            FreeMibTable(anyAddrs);
+            freeAddressTables(uniAddrs, anyAddrs);
             return NULL;
         }
         (*env)->SetObjectArrayElement(env, ifArray, i, ifObj);
@@ -536,8 +635,7 @@ JNIEXPORT jobjectArray JNICALL Java_java_net_NetworkInterface_getAll(
     }
 
     FreeMibTable(ifTable);
-    FreeMibTable(uniAddrs);
-    FreeMibTable(anyAddrs);
+    freeAddressTables(uniAddrs, anyAddrs);
     return ifArray;
 }
 
@@ -676,6 +774,13 @@ JNIEXPORT jboolean JNICALL Java_java_net_NetworkInterface_supportsMulticast0(
  * Signature: ()V
  */
 JNIEXPORT void JNICALL Java_java_net_NetworkInterface_init(JNIEnv *env, jclass cls) {
+    HMODULE iphlpapi = JDK_LoadSystemLibrary("iphlpapi.dll");
+    if (iphlpapi == NULL) {
+        NET_ThrowByNameWithLastError(env, JNU_JAVANETPKG "SocketException", "Load iphlpapi.dll");
+        return;
+    }
+    getAnycastTable = (GetAnycastTableFunc)GetProcAddress(iphlpapi, "GetAnycastIpAddressTable");
+
     /*
      * Get the various JNI ids that we require
      */

@@ -71,6 +71,11 @@ static jfieldID completionStatus_error;
 static jfieldID completionStatus_bytesTransferred;
 static jfieldID completionStatus_completionKey;
 
+typedef HANDLE (WINAPI *FindFirstStreamWFunc)(LPCWSTR, STREAM_INFO_LEVELS, LPVOID, DWORD);
+typedef BOOL (WINAPI *FindNextStreamWFunc)(HANDLE, LPVOID);
+static FindFirstStreamWFunc findFirstStreamW;
+static FindNextStreamWFunc findNextStreamW;
+
 static void throwWindowsException(JNIEnv* env, DWORD lastError) {
     jobject x = JNU_NewObjectByName(env, "sun/nio/fs/WindowsException",
         "(I)V", lastError);
@@ -87,6 +92,9 @@ JNIEXPORT void JNICALL
 Java_sun_nio_fs_WindowsNativeDispatcher_initIDs(JNIEnv* env, jclass this)
 {
     jclass clazz;
+    HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
+    findFirstStreamW = (FindFirstStreamWFunc)GetProcAddress(kernel32, "FindFirstStreamW");
+    findNextStreamW = (FindNextStreamWFunc)GetProcAddress(kernel32, "FindNextStreamW");
 
     clazz = (*env)->FindClass(env, "sun/nio/fs/WindowsNativeDispatcher$FirstFile");
     CHECK_NULL(clazz);
@@ -380,7 +388,12 @@ Java_sun_nio_fs_WindowsNativeDispatcher_FindFirstStream0(JNIEnv* env, jclass thi
     LPCWSTR lpFileName = jlong_to_ptr(address);
     HANDLE handle;
 
-    handle = FindFirstStreamW(lpFileName, FindStreamInfoStandard, &data, 0);
+    if (findFirstStreamW == NULL || findNextStreamW == NULL) {
+        JNU_ThrowByName(env, "java/lang/UnsupportedOperationException",
+                        "This system does not support file stream enumeration");
+        return;
+    }
+    handle = findFirstStreamW(lpFileName, FindStreamInfoStandard, &data, 0);
     if (handle != INVALID_HANDLE_VALUE) {
         jstring name = (*env)->NewString(env, data.cStreamName, (jsize)wcslen(data.cStreamName));
         if (name == NULL) {
@@ -406,7 +419,7 @@ Java_sun_nio_fs_WindowsNativeDispatcher_FindNextStream0(JNIEnv* env, jclass this
     WIN32_FIND_STREAM_DATA data;
     HANDLE h = (HANDLE)jlong_to_ptr(handle);
 
-    if (FindNextStreamW(h, &data) != 0) {
+    if (findNextStreamW(h, &data) != 0) {
         return (*env)->NewString(env, data.cStreamName, (jsize)wcslen(data.cStreamName));
     } else {
         if (GetLastError() != ERROR_HANDLE_EOF)

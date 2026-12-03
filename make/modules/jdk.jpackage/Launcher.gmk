@@ -32,6 +32,7 @@ include LauncherCommon.gmk
 ################################################################################
 
 $(eval $(call SetupBuildLauncher, jpackage, \
+    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),console), \
     MAIN_CLASS := jdk.jpackage.main.Main, \
 ))
 

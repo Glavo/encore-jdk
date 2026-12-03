@@ -36,6 +36,7 @@ ifeq ($(call isTargetOs, windows), true)
 
   $(eval $(call SetupJdkExecutable, BUILD_JABSWITCH, \
       NAME := jabswitch, \
+      YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),console), \
       CXXFLAGS_FILTER_OUT := -Zc:wchar_t-, \
       CXXFLAGS := -Zc:wchar_t -analyze- -Od -Gd -D_WINDOWS -D_UNICODE \
           -DUNICODE -RTC1 -EHsc, \
@@ -58,6 +59,7 @@ ifeq ($(call isTargetOs, windows), true)
   define SetupInspector
     $$(eval $$(call SetupJdkExecutable, BUILD_JACCESSINSPECTOR$1, \
         NAME := jaccessinspector$1, \
+        YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
         SRC := jaccessinspector, \
         EXTRA_SRC := \
             bridge \
@@ -83,6 +85,7 @@ ifeq ($(call isTargetOs, windows), true)
   define SetupWalker
     $$(eval $$(call SetupJdkExecutable, BUILD_JACCESSWALKER$1, \
         NAME := jaccesswalker$1, \
+        YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
         SRC := jaccesswalker, \
         EXTRA_SRC := \
             bridge \

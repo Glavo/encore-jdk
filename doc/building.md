@@ -187,14 +187,16 @@ requires compatible runtime DLLs. For example, an x64 VM built with MSVC 14.44 i
 `__CxxFrameHandler4` from `vcruntime140_1.dll`. Validate the complete
 JDK on each target system.
 
-To use the system `msvcrt.dll` for the Windows XP startup path, add
+To link against the Windows XP system `msvcrt.dll`, add
 `--with-vc-ltl=/path/to/VC-LTL` to the configure command with
 `--with-yy-thunks`. Extract the [VC-LTL 5.3.1 binary release](https://github.com/Chuyu-Team/VC-LTL5/releases/tag/v5.3.1)
 and pass the directory containing `TargetPlatform/`. Configure selects
 `5.1.2600.0/Win32` for x86 or `5.2.3790.0/x64` for x64.
-This option also applies to `jimage.dll`, which HotSpot loads to read the
-module image. Other native modules still use the standard MSVC runtime,
-so keep the runtime DLLs in full JDK images.
+The option covers the startup files listed above, `jimage.dll`, `net.dll`,
+`nio.dll`, `zip.dll`, the Windows desktop and accessibility libraries and
+tools, and `jpackage` and its app-image launchers. Keep the MSVC runtime
+DLLs in full JDK images for other native components, including the Windows
+installer helpers.
 
 ### Building on aarch64
 

@@ -108,6 +108,8 @@ typedef union {
 
 int NET_Socket(int domain, int type, int protocol);
 
+int NET_GetAdapters(JNIEnv *env, ULONG family, ULONG flags, IP_ADAPTER_ADDRESSES **adapters);
+
 void NET_ThrowByNameWithLastError(JNIEnv *env, const char *name,
                                   const char *defaultDetail);
 

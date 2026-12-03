@@ -1124,6 +1124,10 @@ LRESULT CALLBACK AwtToolkit::WndProc(HWND hWnd, UINT message,
           AwtClipboard::WmClipboardUpdate((JNIEnv *)JNU_GetEnv(jvm, JNI_VERSION_1_2));
           return 0;
       }
+      case WM_DRAWCLIPBOARD:
+      case WM_CHANGECBCHAIN:
+          AwtClipboard::WmClipboardViewerMessage(hWnd, message, wParam, lParam);
+          return 0;
       case WM_AWT_LIST_SETMULTISELECT: {
           jobject peerObject = (jobject)wParam;
           AwtList* list = (AwtList *)JNI_GET_PDATA(peerObject);
