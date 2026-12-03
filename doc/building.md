@@ -170,15 +170,9 @@ For Windows XP compatibility builds, pass
 `--with-yy-thunks=/path/to/YY-Thunks-Objs.zip` or the extracted package root
 (the directory containing `objs/`). Both Windows targets use the same
 [YY-Thunks 1.2.3 Objs release](https://github.com/Chuyu-Team/YY-Thunks/releases/tag/v1.2.3).
-The following commands build a native 64-bit JDK on a Windows x64 host.
-
-```
-bash configure --with-conf-name=windows-x64-yy --with-target-bits=64 --with-yy-thunks=/path/to/YY-Thunks-Objs.zip
-make CONF=windows-x64-yy images
-```
 
 Configure checks the ZIP before extraction, selects the object for the
-target architecture, and verifies its SHA-256. The option applies to
+target architecture, and verifies its SHA-256. Used alone, this option applies to
 `java.exe`, `javaw.exe`, `jli.dll`, `java.dll`, and `jvm.dll`. The x86
 build uses PE subsystem 5.01 for XP x86 SP3. XP Professional x64 SP2 and
 Server 2003 x64 SP2 are targets for both the native x64 build (subsystem
@@ -192,13 +186,33 @@ To link against the Windows XP system `msvcrt.dll`, add
 `--with-yy-thunks`. Extract the [VC-LTL 5.3.1 binary release](https://github.com/Chuyu-Team/VC-LTL5/releases/tag/v5.3.1)
 and pass the directory containing `TargetPlatform/`. Configure selects
 `5.1.2600.0/Win32` for x86 or `5.2.3790.0/x64` for x64.
-The option covers the startup files listed above, `jimage.dll`, `net.dll`,
-`nio.dll`, `zip.dll`, the Windows desktop and accessibility libraries and
-tools, the `management.dll` and `management_ext.dll` platform MXBean libraries,
-JShell and its preferences, networking and debugging libraries,
-and `jpackage` and its app-image launchers. Keep the MSVC runtime
-DLLs in full JDK images for other native components, including the Windows
-installer helpers.
+With both options, the XP subsystem version and runtime apply to all JDK
+executables and DLLs, including the launchers and installer helpers embedded
+in `jdk.jpackage`. The image and its JMODs use the system CRT. Windows
+certificate stores and legacy CryptoAPI operations remain available on XP.
+SunMSCAPI operations that require CNG need a system that provides `ncrypt.dll`.
+
+For example, to build the complete x64 image with two build jobs:
+
+```
+bash configure --with-conf-name=windows-x64-xp --with-target-bits=64 \
+    --with-yy-thunks=/path/to/YY-Thunks-Objs.zip --with-vc-ltl=/path/to/VC-LTL
+make CONF=windows-x64-xp JOBS=2 images
+```
+
+To check the image against the XP export tables, use Python 3.9 or later,
+a host JDK's `jimage`, and the `Config` directory from the YY-Thunks 1.2.3
+source tree:
+
+```
+python test/make/windows-xp/audit.py x64 --image build/windows-x64-xp/images/jdk \
+    --catalog /path/to/YY-Thunks/Config --jimage /path/to/host-jdk/bin/jimage \
+    --report xp-x64.json
+```
+
+Use `x86` for a 32-bit image. Pass `--zip` to verify the distribution
+against the image, or `--system-dir` to resolve exports and forwarders
+from original system DLLs of the target architecture.
 
 ### Building on aarch64
 

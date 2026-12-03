@@ -365,12 +365,9 @@ because this port does not implement G1 late barrier expansion.</p>
 <p>For Windows XP compatibility builds, pass
 <code>--with-yy-thunks=/path/to/YY-Thunks-Objs.zip</code> or the extracted package root
 (the directory containing <code>objs/</code>). Both Windows targets use the same
-<a href="https://github.com/Chuyu-Team/YY-Thunks/releases/tag/v1.2.3">YY-Thunks 1.2.3 Objs release</a>.
-The following commands build a native 64-bit JDK on a Windows x64 host.</p>
-<pre><code>bash configure --with-conf-name=windows-x64-yy --with-target-bits=64 --with-yy-thunks=/path/to/YY-Thunks-Objs.zip
-make CONF=windows-x64-yy images</code></pre>
+<a href="https://github.com/Chuyu-Team/YY-Thunks/releases/tag/v1.2.3">YY-Thunks 1.2.3 Objs release</a>.</p>
 <p>Configure checks the ZIP before extraction, selects the object for the
-target architecture, and verifies its SHA-256. The option applies to
+target architecture, and verifies its SHA-256. Used alone, this option applies to
 <code>java.exe</code>, <code>javaw.exe</code>, <code>jli.dll</code>, <code>java.dll</code>, and <code>jvm.dll</code>. The x86
 build uses PE subsystem 5.01 for XP x86 SP3. XP Professional x64 SP2 and
 Server 2003 x64 SP2 are targets for both the native x64 build (subsystem
@@ -383,13 +380,24 @@ JDK on each target system.</p>
 <code>--with-yy-thunks</code>. Extract the <a href="https://github.com/Chuyu-Team/VC-LTL5/releases/tag/v5.3.1">VC-LTL 5.3.1 binary release</a>
 and pass the directory containing <code>TargetPlatform/</code>. Configure selects
 <code>5.1.2600.0/Win32</code> for x86 or <code>5.2.3790.0/x64</code> for x64.
-The option covers the startup files listed above, <code>jimage.dll</code>, <code>net.dll</code>,
-<code>nio.dll</code>, <code>zip.dll</code>, the Windows desktop and accessibility libraries and
-tools, the <code>management.dll</code> and <code>management_ext.dll</code> platform MXBean libraries,
-JShell and its preferences, networking and debugging libraries,
-and <code>jpackage</code> and its app-image launchers. Keep the MSVC runtime
-DLLs in full JDK images for other native components, including the Windows
-installer helpers.</p>
+With both options, the XP subsystem version and runtime apply to all JDK
+executables and DLLs, including the launchers and installer helpers embedded
+in <code>jdk.jpackage</code>. The image and its JMODs use the system CRT. Windows
+certificate stores and legacy CryptoAPI operations remain available on XP.
+SunMSCAPI operations that require CNG need a system that provides <code>ncrypt.dll</code>.</p>
+<p>For example, to build the complete x64 image with two build jobs:</p>
+<pre><code>bash configure --with-conf-name=windows-x64-xp --with-target-bits=64 \
+    --with-yy-thunks=/path/to/YY-Thunks-Objs.zip --with-vc-ltl=/path/to/VC-LTL
+make CONF=windows-x64-xp JOBS=2 images</code></pre>
+<p>To check the image against the XP export tables, use Python 3.9 or later,
+a host JDK's <code>jimage</code>, and the <code>Config</code> directory from the YY-Thunks 1.2.3
+source tree:</p>
+<pre><code>python test/make/windows-xp/audit.py x64 --image build/windows-x64-xp/images/jdk \
+    --catalog /path/to/YY-Thunks/Config --jimage /path/to/host-jdk/bin/jimage \
+    --report xp-x64.json</code></pre>
+<p>Use <code>x86</code> for a 32-bit image. Pass <code>--zip</code> to verify the distribution
+against the image, or <code>--system-dir</code> to resolve exports and forwarders
+from original system DLLs of the target architecture.</p>
 <h3 id="building-on-aarch64">Building on aarch64</h3>
 <p>At a minimum, a machine with 8 cores is advisable, as well as 8 GB of
 RAM. (The more cores to use, the more memory you need.) At least 6 GB of

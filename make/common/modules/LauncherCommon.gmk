@@ -90,6 +90,9 @@ define SetupBuildLauncherBody
   ifeq ($(call isTargetOs, windows), true)
     ifeq ($$($1_WINDOWS_JAVAW), true)
       $1_CFLAGS += -DJAVAW
+      ifneq ($(VC_LTL_LIB), )
+        $1_YY_THUNKS_SUBSYSTEM := windows
+      endif
     endif
   endif
 

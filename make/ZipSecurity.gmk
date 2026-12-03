@@ -79,23 +79,25 @@ ifeq ($(call isTargetOs, windows), true)
 
   TARGETS += $(IMAGES_OUTPUTDIR)/sec-windows-bin.zip
 
-  # JGSS files contain the native Kerberos library
-  ifeq ($(call isTargetCpu, x86_64), true)
-    JGSS_ZIP_NAME = jgss-windows-x64-bin.zip
-  else
-    JGSS_ZIP_NAME = jgss-windows-i586-bin.zip
+  ifneq ($(BUILD_CRYPTO), false)
+    ifeq ($(call isTargetCpu, x86_64), true)
+      JGSS_ZIP_NAME = jgss-windows-x64-bin.zip
+    else
+      JGSS_ZIP_NAME = jgss-windows-i586-bin.zip
+    endif
+
+    JGSS_DLL := modules_libs/java.security.jgss/w2k_lsa_auth.dll
+    JGSS_BIN_FILES := $(JGSS_DLL) $(addprefix $(JGSS_DLL), .diz .map .pdb)
+
+    $(eval $(call SetupZipArchive, BUILD_JGSS_BIN_ZIP, \
+        SRC := $(SUPPORT_OUTPUTDIR), \
+        INCLUDE_FILES := $(JGSS_BIN_FILES), \
+        EXTRA_DEPS := $(wildcard $(addprefix $(SUPPORT_OUTPUTDIR)/,$(JGSS_BIN_FILES))), \
+        ZIP := $(IMAGES_OUTPUTDIR)/$(JGSS_ZIP_NAME), \
+    ))
+
+    TARGETS += $(IMAGES_OUTPUTDIR)/$(JGSS_ZIP_NAME)
   endif
-
-  $(eval $(call SetupZipArchive, BUILD_JGSS_BIN_ZIP, \
-      SRC := $(SUPPORT_OUTPUTDIR), \
-      INCLUDE_FILES := modules_libs/java.security.jgss/w2k_lsa_auth.dll \
-          modules_libs/java.security.jgss/w2k_lsa_auth.dll.diz \
-          modules_libs/java.security.jgss/w2k_lsa_auth.dll.map \
-          modules_libs/java.security.jgss/w2k_lsa_auth.dll.pdb, \
-      ZIP := $(IMAGES_OUTPUTDIR)/$(JGSS_ZIP_NAME), \
-  ))
-
-  TARGETS += $(IMAGES_OUTPUTDIR)/$(JGSS_ZIP_NAME)
 endif
 
 ################################################################################

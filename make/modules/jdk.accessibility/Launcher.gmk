@@ -36,7 +36,6 @@ ifeq ($(call isTargetOs, windows), true)
 
   $(eval $(call SetupJdkExecutable, BUILD_JABSWITCH, \
       NAME := jabswitch, \
-      YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),console), \
       CXXFLAGS_FILTER_OUT := -Zc:wchar_t-, \
       CXXFLAGS := -Zc:wchar_t -analyze- -Od -Gd -D_WINDOWS -D_UNICODE \
           -DUNICODE -RTC1 -EHsc, \

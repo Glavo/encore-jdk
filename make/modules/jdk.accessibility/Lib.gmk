@@ -41,7 +41,6 @@ ifeq ($(call isTargetOs, windows), true)
   define SetupJavaDLL
     $(call SetupJdkLibrary, BUILD_LIBJAVAACCESSBRIDGE$1, \
         NAME := javaaccessbridge$1, \
-        YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
         SRC := libjavaaccessbridge, \
         EXTRA_SRC := common, \
         ONLY_EXPORTED := true, \
@@ -72,7 +71,6 @@ ifeq ($(call isTargetOs, windows), true)
   define SetupWinDLL
     $(call SetupJdkLibrary, BUILD_LIBWINDOWSACCESSBRIDGE$1, \
         NAME := windowsaccessbridge$1, \
-        YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
         SRC := libwindowsaccessbridge, \
         EXTRA_SRC := common, \
         ONLY_EXPORTED := true, \
@@ -100,7 +98,6 @@ ifeq ($(call isTargetOs, windows), true)
 
     $(eval $(call SetupJdkLibrary, BUILD_LIBJABSYSINFO, \
         NAME := jabsysinfo, \
-        YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
         OPTIMIZATION := LOW, \
         VERSIONINFO_RESOURCE := \
             $(ACCESSIBILITY_SRCDIR)/common/AccessBridgeStatusWindow.rc, \

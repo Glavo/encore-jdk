@@ -33,7 +33,6 @@ include LibCommon.gmk
 
 $(eval $(call SetupJdkLibrary, BUILD_LIBMANAGEMENT, \
     NAME := management, \
-    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
     OPTIMIZATION := HIGH, \
     JDK_LIBS := java.base:libjava java.base:libjvm, \
     LIBS_aix := -lperfstat, \

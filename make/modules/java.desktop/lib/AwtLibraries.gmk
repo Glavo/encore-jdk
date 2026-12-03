@@ -117,7 +117,6 @@ endif
 # some gcc
 $(eval $(call SetupJdkLibrary, BUILD_LIBAWT, \
     NAME := awt, \
-    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
     EXTRA_SRC := $(LIBAWT_EXTRA_SRC), \
     EXCLUDE_FILES := $(LIBAWT_EXCLUDE_FILES), \
     OPTIMIZATION := HIGHEST, \
@@ -447,7 +446,6 @@ endif
 
 $(eval $(call SetupJdkLibrary, BUILD_LIBJAWT, \
     NAME := jawt, \
-    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
     EXCLUDE_SRC_PATTERNS := $(LIBJAWT_EXCLUDE_SRC_PATTERNS), \
     OPTIMIZATION := LOW, \
     CFLAGS := $(LIBJAWT_CFLAGS), \

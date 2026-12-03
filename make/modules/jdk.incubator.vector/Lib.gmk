@@ -36,7 +36,7 @@ ifeq ($(INCLUDE_COMPILER2), true)
   ifeq ($(call isTargetOs, linux windows)+$(call isTargetCpu, x86_64), true+true)
     $(eval $(call SetupJdkLibrary, BUILD_LIBJSVML, \
         NAME := jsvml, \
-        LDFLAGS_windows := -defaultlib:msvcrt, \
+        LDFLAGS_windows := -defaultlib:$(if $(VC_LTL_LIB),libcmt,msvcrt), \
     ))
 
     TARGETS += $(BUILD_LIBJSVML)

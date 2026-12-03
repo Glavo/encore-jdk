@@ -80,10 +80,62 @@ extern "C" {
 
 char* trace = getenv("CAPI_TRACE");
 
-/*
- * Declare library specific JNI_Onload entry if static build
- */
-DEF_STATIC_JNI_OnLoad
+#define NCRYPT_FUNCTIONS(F) \
+    F(NCryptDecrypt) \
+    F(NCryptDeleteKey) \
+    F(NCryptEncrypt) \
+    F(NCryptExportKey) \
+    F(NCryptFreeObject) \
+    F(NCryptGetProperty) \
+    F(NCryptImportKey) \
+    F(NCryptOpenStorageProvider) \
+    F(NCryptSignHash) \
+    F(NCryptTranslateHandle) \
+    F(NCryptVerifySignature)
+
+static struct {
+    HMODULE module;
+#define DECLARE_FUNCTION(name) decltype(&::name) name;
+    NCRYPT_FUNCTIONS(DECLARE_FUNCTION)
+#undef DECLARE_FUNCTION
+} ncrypt;
+
+// CNG is optional. CryptoAPI and the certificate stores also work on XP.
+static void loadNCrypt() {
+    wchar_t path[MAX_PATH];
+    const wchar_t suffix[] = L"\\ncrypt.dll";
+    UINT len = GetSystemDirectoryW(path, _countof(path));
+    if (len == 0 || len > _countof(path) - _countof(suffix)) {
+        return;
+    }
+    memcpy(path + len, suffix, sizeof(suffix));
+    HMODULE module = LoadLibraryW(path);
+    if (module == NULL) {
+        return;
+    }
+#define LOAD_FUNCTION(name) \
+    ncrypt.name = reinterpret_cast<decltype(ncrypt.name)>((void*)GetProcAddress(module, #name)); \
+    if (ncrypt.name == NULL) { \
+        FreeLibrary(module); \
+        ncrypt = {}; \
+        return; \
+    }
+    NCRYPT_FUNCTIONS(LOAD_FUNCTION)
+#undef LOAD_FUNCTION
+#undef NCRYPT_FUNCTIONS
+    ncrypt.module = module;
+}
+
+JNIEXPORT jint JNICALL DEF_JNI_OnLoad(JavaVM *vm, void *reserved) {
+    loadNCrypt();
+    return JNI_VERSION_1_8;
+}
+
+JNIEXPORT void JNICALL DEF_JNI_OnUnload(JavaVM *vm, void *reserved) {
+    if (ncrypt.module != NULL) {
+        FreeLibrary(ncrypt.module);
+    }
+}
 
 void showProperty(NCRYPT_HANDLE hKey);
 
@@ -126,6 +178,14 @@ void ThrowExceptionWithMessage(JNIEnv *env, const char *exceptionName,
     if (exceptionClazz != NULL) {
         env->ThrowNew(exceptionClazz, szMessage);
     }
+}
+
+static bool requireCng(JNIEnv *env, const char *exceptionName) {
+    if (ncrypt.module == NULL) {
+        ThrowExceptionWithMessage(env, exceptionName, "Windows CNG is unavailable");
+        return false;
+    }
+    return true;
 }
 
 void ThrowExceptionWithMessageAndErrcode(JNIEnv *env, const char *exceptionName,
@@ -434,6 +494,7 @@ JNIEXPORT void JNICALL Java_sun_security_mscapi_CKeyStore_loadKeysOrCertificateC
     PCCERT_CONTEXT pCertContext = NULL;
     wchar_t* pszNameString = NULL; // certificate's friendly name
     DWORD cchNameString = 0;
+    const DWORD keyFlags = ncrypt.module == NULL ? 0 : CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG;
 
     __try
     {
@@ -517,7 +578,7 @@ JNIEXPORT void JNICALL Java_sun_security_mscapi_CKeyStore_loadKeysOrCertificateC
 
             // First, probe it silently
             if (::CryptAcquireCertificatePrivateKey(pCertContext,
-                    CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG | CRYPT_ACQUIRE_SILENT_FLAG, NULL,
+                    keyFlags | CRYPT_ACQUIRE_SILENT_FLAG, NULL,
                     &hCryptProv, &dwKeySpec, &bCallerFreeProv) == FALSE
                 && GetLastError() != NTE_SILENT_CONTEXT)
             {
@@ -528,7 +589,7 @@ JNIEXPORT void JNICALL Java_sun_security_mscapi_CKeyStore_loadKeysOrCertificateC
             {
                 if (bCallerFreeProv == TRUE) {
                     if ((dwKeySpec & CERT_NCRYPT_KEY_SPEC) == CERT_NCRYPT_KEY_SPEC) {
-                        NCryptFreeObject(hCryptProv);
+                        ncrypt.NCryptFreeObject(hCryptProv);
                     } else {
                         ::CryptReleaseContext(hCryptProv, NULL); // deprecated
                     }
@@ -536,7 +597,7 @@ JNIEXPORT void JNICALL Java_sun_security_mscapi_CKeyStore_loadKeysOrCertificateC
                 }
 
                 // Second, acquire the key normally (not silently)
-                if (::CryptAcquireCertificatePrivateKey(pCertContext, CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG, NULL,
+                if (::CryptAcquireCertificatePrivateKey(pCertContext, keyFlags, NULL,
                         &hCryptProv, &dwKeySpec, &bCallerFreeProv) == FALSE)
                 {
                     PP("bHasNoPrivateKey = TRUE!!");
@@ -693,7 +754,7 @@ JNIEXPORT void JNICALL Java_sun_security_mscapi_CKeyStore_loadKeysOrCertificateC
                                 // Only accept EC for CNG
                                 BYTE buffer[32];
                                 DWORD len = 0;
-                                if (::NCryptGetProperty(
+                                if (ncrypt.NCryptGetProperty(
                                         hCryptProv, NCRYPT_ALGORITHM_PROPERTY,
                                         (PBYTE)buffer, 32, &len, NCRYPT_SILENT_FLAG) == ERROR_SUCCESS) {
                                     jstring name = env->NewString(pszNameString, nameLen);
@@ -758,7 +819,9 @@ JNIEXPORT void JNICALL Java_sun_security_mscapi_CKey_cleanUp
   (JNIEnv *env, jclass clazz, jlong hCryptProv, jlong hCryptKey)
 {
     if (hCryptKey == NULL && hCryptProv != NULL) {
-        NCryptFreeObject((NCRYPT_HANDLE)hCryptProv);
+        if (ncrypt.module != NULL) {
+            ncrypt.NCryptFreeObject((NCRYPT_HANDLE)hCryptProv);
+        }
     } else {
         if (hCryptKey != NULL)
             ::CryptDestroyKey((HCRYPTKEY) hCryptKey); // deprecated
@@ -915,6 +978,9 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CSignature_signCngHash
         jint jHashSize, jint saltLen, jstring jHashAlgorithm, jlong hCryptProv,
         jlong hCryptKey)
 {
+    if (!requireCng(env, SIGNATURE_EXCEPTION)) {
+        return NULL;
+    }
     jbyteArray jSignedHash = NULL;
 
     jbyte* pHashBuffer = NULL;
@@ -926,7 +992,7 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CSignature_signCngHash
         if (hCryptKey == 0) {
             hk = (NCRYPT_KEY_HANDLE)hCryptProv;
         } else {
-            SS_CHECK(::NCryptTranslateHandle(
+            SS_CHECK(ncrypt.NCryptTranslateHandle(
                 NULL,
                 &hk,
                 (HCRYPTPROV)hCryptProv,
@@ -980,7 +1046,7 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CSignature_signCngHash
         }
 
         DWORD jSignedHashSize = 0;
-        SS_CHECK(::NCryptSignHash(
+        SS_CHECK(ncrypt.NCryptSignHash(
                 hk,
                 param,
                 (BYTE*)pHashBuffer, jHashSize,
@@ -993,7 +1059,7 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CSignature_signCngHash
             __leave;
         }
 
-        SS_CHECK(::NCryptSignHash(
+        SS_CHECK(ncrypt.NCryptSignHash(
                 hk,
                 param,
                 (BYTE*)pHashBuffer, jHashSize,
@@ -1021,7 +1087,7 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CSignature_signCngHash
             delete [] pHashBuffer;
 
         if (hCryptKey != 0 && hk != NULL)
-            ::NCryptFreeObject(hk);
+            ncrypt.NCryptFreeObject(hk);
     }
 
     return jSignedHash;
@@ -1144,6 +1210,9 @@ JNIEXPORT jboolean JNICALL Java_sun_security_mscapi_CSignature_verifyCngSignedHa
         jint saltLen, jstring jHashAlgorithm,
         jlong hCryptProv, jlong hCryptKey)
 {
+    if (!requireCng(env, SIGNATURE_EXCEPTION)) {
+        return JNI_FALSE;
+    }
     jbyte* pHashBuffer = NULL;
     jbyte* pSignedHashBuffer = NULL;
     jboolean result = JNI_FALSE;
@@ -1154,7 +1223,7 @@ JNIEXPORT jboolean JNICALL Java_sun_security_mscapi_CSignature_verifyCngSignedHa
         if (hCryptKey == 0) {
             hk = (NCRYPT_KEY_HANDLE)hCryptProv;
         } else {
-            SS_CHECK(::NCryptTranslateHandle(
+            SS_CHECK(ncrypt.NCryptTranslateHandle(
                 NULL,
                 &hk,
                 (HCRYPTPROV)hCryptProv,
@@ -1214,7 +1283,7 @@ JNIEXPORT jboolean JNICALL Java_sun_security_mscapi_CSignature_verifyCngSignedHa
             break;
         }
 
-        if (::NCryptVerifySignature(hk, param,
+        if (ncrypt.NCryptVerifySignature(hk, param,
                 (BYTE *) pHashBuffer, jHashSize,
                 (BYTE *) pSignedHashBuffer, jSignedHashSize,
                 dwFlags) == ERROR_SUCCESS)
@@ -1232,21 +1301,21 @@ JNIEXPORT jboolean JNICALL Java_sun_security_mscapi_CSignature_verifyCngSignedHa
             delete [] pHashBuffer;
 
         if (hCryptKey != 0 && hk != NULL)
-            ::NCryptFreeObject(hk);
+            ncrypt.NCryptFreeObject(hk);
     }
 
     return result;
 }
 
 #define DUMP_PROP(p) \
-    if (::NCryptGetProperty(hKey, p, (PBYTE)buffer, 8192, &len, NCRYPT_SILENT_FLAG) == ERROR_SUCCESS) { \
+    if (ncrypt.NCryptGetProperty(hKey, p, (PBYTE)buffer, 8192, &len, NCRYPT_SILENT_FLAG) == ERROR_SUCCESS) { \
         snprintf(header, sizeof(header), "%s %ls", #p, p); \
         dump(header, buffer, len); \
     }
 
 #define EXPORT_BLOB(p) \
     desc.cBuffers = 0; \
-    if (::NCryptExportKey(hKey, NULL, p, &desc, (PBYTE)buffer, 8192, &len, NCRYPT_SILENT_FLAG) == ERROR_SUCCESS) { \
+    if (ncrypt.NCryptExportKey(hKey, NULL, p, &desc, (PBYTE)buffer, 8192, &len, NCRYPT_SILENT_FLAG) == ERROR_SUCCESS) { \
         snprintf(header, sizeof(header), "%s %ls (%ld)", #p, p, desc.cBuffers); \
         dump(header, buffer, len); \
         for (int i = 0; i < (int)desc.cBuffers; i++) { \
@@ -1256,6 +1325,9 @@ JNIEXPORT jboolean JNICALL Java_sun_security_mscapi_CSignature_verifyCngSignedHa
     }
 
 void showProperty(NCRYPT_HANDLE hKey) {
+    if (ncrypt.module == NULL) {
+        return;
+    }
     char header[100];
     BYTE buffer[8192];
     DWORD len = 9;
@@ -1325,7 +1397,7 @@ void showProperty(NCRYPT_HANDLE hKey) {
     bbd.ulVersion = 0;
     bbd.cBuffers = 1;
     bbd.pBuffers = &bb;
-    if(::NCryptExportKey(hKey, NULL, NCRYPT_PKCS8_PRIVATE_KEY_BLOB, NULL,
+    if(ncrypt.NCryptExportKey(hKey, NULL, NCRYPT_PKCS8_PRIVATE_KEY_BLOB, NULL,
             (PBYTE)buffer, 8192, &len, NCRYPT_SILENT_FLAG) == ERROR_SUCCESS) {
         snprintf(header, sizeof(header), "NCRYPT_PKCS8_PRIVATE_KEY_BLOB %ls", NCRYPT_PKCS8_PRIVATE_KEY_BLOB);
         dump(header, buffer, len);
@@ -1855,8 +1927,11 @@ JNIEXPORT void JNICALL Java_sun_security_mscapi_CKeyStore_removeCertificate
 JNIEXPORT void JNICALL Java_sun_security_mscapi_CKeyStore_removeCngKey
   (JNIEnv *env, jobject clazz, jlong k)
 {
+    if (!requireCng(env, KEY_EXCEPTION)) {
+        return;
+    }
     SECURITY_STATUS ss;
-    ss = ::NCryptDeleteKey((NCRYPT_KEY_HANDLE)k, 0);
+    ss = ncrypt.NCryptDeleteKey((NCRYPT_KEY_HANDLE)k, 0);
     if (ss != ERROR_SUCCESS) {
         ThrowException(env, KEY_EXCEPTION, ss);
     }
@@ -2010,6 +2085,9 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CRSACipher_cngEncryptDecry
   (JNIEnv *env, jclass clazz, jintArray jResultStatus, jbyteArray jData, jint jDataSize, jlong hKey,
    jboolean doEncrypt)
 {
+    if (!requireCng(env, KEY_EXCEPTION)) {
+        return NULL;
+    }
     SECURITY_STATUS ss;
     jbyteArray result = NULL;
     jbyte* pData = NULL;
@@ -2031,7 +2109,7 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CRSACipher_cngEncryptDecry
 
         if (doEncrypt == JNI_TRUE) {
             // encrypt
-            ss = ::NCryptEncrypt((NCRYPT_KEY_HANDLE) hKey,
+            ss = ncrypt.NCryptEncrypt((NCRYPT_KEY_HANDLE) hKey,
                     (PBYTE)pData, dwDataLen,
                     0,
                     (PBYTE)pData, dwBufLen,
@@ -2045,7 +2123,7 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CRSACipher_cngEncryptDecry
             }
         } else {
             // decrypt
-            ss = ::NCryptDecrypt((NCRYPT_KEY_HANDLE) hKey,
+            ss = ncrypt.NCryptDecrypt((NCRYPT_KEY_HANDLE) hKey,
                     (PBYTE)pData, dwDataLen,
                     0,
                     (PBYTE)pData, dwBufLen,
@@ -2083,6 +2161,9 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CRSACipher_cngEncryptDecry
  */
 JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CPublicKey_getPublicKeyBlob
     (JNIEnv *env, jobject clazz, jlong hCryptProv, jlong hCryptKey) {
+    if (hCryptKey == 0 && !requireCng(env, KEY_EXCEPTION)) {
+        return NULL;
+    }
 
     jbyteArray blob = NULL;
     DWORD dwBlobLen;
@@ -2093,7 +2174,7 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CPublicKey_getPublicKeyBlo
 
         // Determine the size of the blob
         if (hCryptKey == 0) {
-            SS_CHECK(::NCryptExportKey(
+            SS_CHECK(ncrypt.NCryptExportKey(
                 (NCRYPT_KEY_HANDLE)hCryptProv, NULL, BCRYPT_ECCPUBLIC_BLOB,
                 NULL, NULL, 0, &dwBlobLen, NCRYPT_SILENT_FLAG));
         } else {
@@ -2112,7 +2193,7 @@ JNIEXPORT jbyteArray JNICALL Java_sun_security_mscapi_CPublicKey_getPublicKeyBlo
 
         // Generate key blob
         if (hCryptKey == 0) {
-            SS_CHECK(::NCryptExportKey(
+            SS_CHECK(ncrypt.NCryptExportKey(
                 (NCRYPT_KEY_HANDLE)hCryptProv, NULL, BCRYPT_ECCPUBLIC_BLOB,
                 NULL, pbKeyBlob, dwBlobLen, &dwBlobLen, NCRYPT_SILENT_FLAG));
         } else {
@@ -2627,6 +2708,9 @@ JNIEXPORT jobject JNICALL Java_sun_security_mscapi_CKeyStore_storePrivateKey
 JNIEXPORT jobject JNICALL Java_sun_security_mscapi_CSignature_importECPublicKey
     (JNIEnv *env, jclass clazz, jstring alg, jbyteArray keyBlob, jint keySize)
 {
+    if (!requireCng(env, KEYSTORE_EXCEPTION)) {
+        return NULL;
+    }
     NCRYPT_KEY_HANDLE       hTmpKey         = NULL;
     DWORD dwBlobLen;
     BYTE * pbKeyBlob = NULL;
@@ -2641,9 +2725,9 @@ JNIEXPORT jobject JNICALL Java_sun_security_mscapi_CSignature_importECPublicKey
         }
         dump("NCryptImportKey", pbKeyBlob, dwBlobLen);
         NCRYPT_PROV_HANDLE hProv;
-        SS_CHECK(NCryptOpenStorageProvider(
+        SS_CHECK(ncrypt.NCryptOpenStorageProvider(
                 &hProv, L"Microsoft Software Key Storage Provider", 0 ));
-        SS_CHECK(NCryptImportKey(
+        SS_CHECK(ncrypt.NCryptImportKey(
                                                     hProv,
                                                     NULL,
                                                     BCRYPT_ECCPUBLIC_BLOB,
@@ -2652,7 +2736,7 @@ JNIEXPORT jobject JNICALL Java_sun_security_mscapi_CSignature_importECPublicKey
                                                     pbKeyBlob,
                                                     dwBlobLen,
                                                     0));
-        NCryptFreeObject( hProv );
+        ncrypt.NCryptFreeObject( hProv );
         // Get the method ID for the CPublicKey constructor
         jclass clazzCPublicKey =
             env->FindClass("sun/security/mscapi/CPublicKey");

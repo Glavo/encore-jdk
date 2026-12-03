@@ -42,7 +42,6 @@ include lib/CoreLibraries.gmk
 
 $(eval $(call SetupJdkLibrary, BUILD_LIBNET, \
     NAME := net, \
-    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
     OPTIMIZATION := LOW, \
     DISABLED_WARNINGS_gcc_net_util_md.c := format-nonliteral unused-variable, \
     DISABLED_WARNINGS_gcc_NetworkInterface.c := unused-function, \
@@ -74,7 +73,6 @@ TARGETS += $(BUILD_LIBNET)
 
 $(eval $(call SetupJdkLibrary, BUILD_LIBNIO, \
     NAME := nio, \
-    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
     OPTIMIZATION := HIGH, \
     EXTRA_HEADER_DIRS := \
         libnio/ch \

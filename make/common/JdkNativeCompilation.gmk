@@ -238,6 +238,10 @@ JDK_RCFLAGS=$(RCFLAGS) \
     -D"JDK_FVER=$(subst .,$(COMMA),$(VERSION_NUMBER_FOUR_POSITIONS))"
 
 ifneq ($(YY_THUNKS_OBJ), )
+  ifneq ($(VC_LTL_LIB), )
+    YY_THUNKS_DEFAULT_EXECUTABLE := console
+    YY_THUNKS_DEFAULT_LIBRARY := windows
+  endif
   ifeq ($(call isTargetCpu, x86_64), true)
     YY_THUNKS_SUBSYSTEM_VERSION := 5.02
     YY_THUNKS_CRT_ALIAS := YY_ThunksOriginalDllMainCRTStartup=_DllMainCRTStartup
@@ -300,8 +304,9 @@ endif
 #     the origin flags
 #   DEFAULT_VERSIONINFO_RESOURCE -- if false, do not set the default
 #     VERSIONINFO_RESOURCE
-#   YY_THUNKS_SUBSYSTEM -- PE subsystem for a binary that uses YY-Thunks when
-#     configured for Windows XP ("console" or "windows")
+#   YY_THUNKS_SUBSYSTEM -- opt in to YY-Thunks or select the PE subsystem for
+#     an XP build. VC-LTL defaults to "console" for executables and "windows"
+#     for shared libraries.
 #
 SetupJdkNativeCompilation = $(NamedParamsMacroTemplate)
 define SetupJdkNativeCompilationBody
@@ -466,6 +471,9 @@ define SetupJdkNativeCompilationBody
   $1_LDFLAGS += $$($1_APPEND_LDFLAGS)
 
   ifneq ($(YY_THUNKS_OBJ), )
+    ifneq ($$($1_TARGET_TYPE), BUILD)
+      $1_YY_THUNKS_SUBSYSTEM := $$(or $$($1_YY_THUNKS_SUBSYSTEM),$$(YY_THUNKS_DEFAULT_$$($1_TYPE)))
+    endif
     ifneq ($$($1_YY_THUNKS_SUBSYSTEM), )
       ifneq ($(STATIC_LIBS), true)
         ifneq ($(VC_LTL_LIB), )

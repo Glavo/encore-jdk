@@ -58,7 +58,6 @@ ifeq ($(call isTargetOs, aix), false)
 
   $(eval $(call SetupJdkLibrary, BUILD_LIBJSOUND, \
       NAME := jsound, \
-      YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
       LINK_TYPE := $(LIBJSOUND_LINK_TYPE), \
       OPTIMIZATION := LOW, \
       EXTRA_HEADER_DIRS := java.base:libjava, \

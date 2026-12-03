@@ -80,8 +80,8 @@ AC_DEFUN_ONCE([LIB_SETUP_STD_LIBS],
 
   AC_SUBST(LIBCXX)
 
-  # Setup Windows runtime dlls
-  if test "x$OPENJDK_TARGET_OS" = "xwindows"; then
+  # VC-LTL uses the operating system's C runtime.
+  if test "x$OPENJDK_TARGET_OS" = "xwindows" && test -z "$VC_LTL_LIB"; then
     TOOLCHAIN_SETUP_VS_RUNTIME_DLLS
   fi
 ])

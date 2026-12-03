@@ -43,7 +43,6 @@ endif
 
 $(eval $(call SetupJdkLibrary, BUILD_LIBMLIB_IMAGE, \
     NAME := mlib_image, \
-    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
     EXTRA_SRC := common/awt/medialib, \
     EXTRA_HEADER_DIRS := java.base:libjava, \
     EXCLUDE_FILES := mlib_c_ImageBlendTable.c, \
@@ -79,7 +78,6 @@ endif
 # code loses precision.
 $(eval $(call SetupJdkLibrary, BUILD_LIBLCMS, \
     NAME := lcms, \
-    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
     INCLUDE_FILES := $(LIBLCMS_INCLUDE_FILES), \
     OPTIMIZATION := HIGHEST, \
     CFLAGS := -DCMS_DONT_USE_FAST_FLOOR -DCMS_NO_HALF_SUPPORT $(LCMS_CFLAGS), \
@@ -121,7 +119,6 @@ endif
 # work because we have to declare all variables as volatile in result.
 $(eval $(call SetupJdkLibrary, BUILD_LIBJAVAJPEG, \
     NAME := javajpeg, \
-    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
     INCLUDE_FILES := $(LIBJAVAJPEG_INCLUDE_FILES), \
     OPTIMIZATION := HIGHEST, \
     HEADERS_FROM_SRC := $(LIBJAVAJPEG_HEADERS_FROM_SRC), \
@@ -224,7 +221,6 @@ ifeq ($(ENABLE_HEADLESS_ONLY), false)
 
   $(eval $(call SetupJdkLibrary, BUILD_LIBSPLASHSCREEN, \
       NAME := splashscreen, \
-      YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
       EXTRA_SRC := $(LIBSPLASHSCREEN_EXTRA_SRC), \
       EXCLUDE_SRC_PATTERNS := $(LIBSPLASHSCREEN_EXCLUDE_SRC_PATTERNS), \
       EXCLUDE_FILES := imageioJPEG.c jpegdecoder.c pngtest.c, \
@@ -291,7 +287,6 @@ ifeq ($(FREETYPE_TO_USE), bundled)
   # freetype requires you to manually define DLL_EXPORT for windows (see ftconfig.h)
   $(eval $(call SetupJdkLibrary, BUILD_LIBFREETYPE, \
       NAME := freetype, \
-      YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
       OPTIMIZATION := HIGHEST, \
       CFLAGS := -DFT2_BUILD_LIBRARY, \
       CFLAGS_windows := -DDLL_EXPORT, \
@@ -399,7 +394,6 @@ LIBFONTMANAGER_CFLAGS += $(X_CFLAGS) -DLE_STANDALONE -DHEADLESS
 #   libawt_xawt). See JDK-8196516 for details.
 $(eval $(call SetupJdkLibrary, BUILD_LIBFONTMANAGER, \
     NAME := fontmanager, \
-    YY_THUNKS_SUBSYSTEM := $(if $(VC_LTL_LIB),windows), \
     LINK_TYPE := C++, \
     EXCLUDE_FILES := $(LIBFONTMANAGER_EXCLUDE_FILES) \
         AccelGlyphCache.c, \

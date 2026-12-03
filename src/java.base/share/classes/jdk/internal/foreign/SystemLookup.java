@@ -56,10 +56,6 @@ public final class SystemLookup implements SymbolLookup {
         return Optional.empty();
     };
 
-    /*
-     * On POSIX systems, dlsym will allow us to lookup symbol in library dependencies; the same trick doesn't work
-     * on Windows. For this reason, on Windows we do not generate any side-library, and load msvcrt.dll directly instead.
-     */
     private static final SymbolLookup SYSTEM_LOOKUP = makeSystemLookup();
 
     private static SymbolLookup makeSystemLookup() {
@@ -83,31 +79,20 @@ public final class SystemLookup implements SymbolLookup {
         Path ucrtbase = system32.resolve("ucrtbase.dll");
         Path msvcrt = system32.resolve("msvcrt.dll");
 
-        boolean useUCRT = Files.exists(ucrtbase);
-        Path stdLib = useUCRT ? ucrtbase : msvcrt;
-        SymbolLookup lookup = stdLibLookup(libs -> libs.load(stdLib));
-
-        if (useUCRT) {
-            // use a fallback lookup to look up inline functions from fallback lib
-
-            SymbolLookup fallbackLibLookup = sysLookup();
-
-            @SuppressWarnings("restricted")
-            MemorySegment funcs = fallbackLibLookup.findOrThrow("funcs")
-                    .reinterpret(WindowsFallbackSymbols.LAYOUT.byteSize());
-
-            Function<String, Optional<MemorySegment>> fallbackLookup = name -> Optional.ofNullable(WindowsFallbackSymbols.valueOfOrNull(name))
-                .map(symbol -> funcs.getAtIndex(ADDRESS, symbol.ordinal()));
-
-            final SymbolLookup finalLookup = lookup;
-            lookup = name -> {
-                Objects.requireNonNull(name);
-                if (Utils.containsNullChars(name)) return Optional.empty();
-                return finalLookup.find(name).or(() -> fallbackLookup.apply(name));
-            };
+        if (!Files.exists(ucrtbase)) {
+            return stdLibLookup(libs -> libs.load(msvcrt));
         }
 
-        return lookup;
+        // Inline functions and exported functions must agree on CRT state such as FILE streams.
+        SymbolLookup fallbackLib = sysLookup();
+        Optional<MemorySegment> msvcrtFuncs = fallbackLib.find("msvcrt_funcs");
+        Path stdLib = msvcrtFuncs.isPresent() ? msvcrt : ucrtbase;
+        SymbolLookup lookup = stdLibLookup(libs -> libs.load(stdLib));
+        @SuppressWarnings("restricted")
+        MemorySegment funcs = msvcrtFuncs.orElseGet(() -> fallbackLib.findOrThrow("funcs"))
+                .reinterpret(WindowsFallbackSymbols.LAYOUT.byteSize());
+        return lookup.or(name -> Optional.ofNullable(WindowsFallbackSymbols.valueOfOrNull(name))
+                .map(symbol -> funcs.getAtIndex(ADDRESS, symbol.ordinal())));
     }
 
     private static SymbolLookup lookup(NativeLibrary lib) {

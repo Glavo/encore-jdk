@@ -31,7 +31,11 @@
 DEF_STATIC_JNI_OnLoad
 
 // Forces generation of inline code on Windows
+#if defined(_LTL_ucrt_module_type) && _LTL_ucrt_module_type == 1
+__declspec(dllexport) void* msvcrt_funcs[] = {
+#else
 __declspec(dllexport) void* funcs[] = {
+#endif
     // stdio.h
     &fprintf,
     &fprintf_s,

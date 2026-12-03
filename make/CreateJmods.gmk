@@ -215,6 +215,10 @@ ifeq ($(INTERIM_JMOD), true)
 endif
 
 ifeq ($(call isTargetOs, windows), true)
+  ifneq ($(VC_LTL_LIB), )
+    # A previous configuration or an imported module may contain VC redistributables.
+    JMOD_FLAGS += --exclude '{api-ms-win-*.dll,ucrtbase.dll,msvcp[0-9]*.dll,vcruntime[0-9]*.dll}'
+  endif
   ifeq ($(SHIP_DEBUG_SYMBOLS), )
     JMOD_FLAGS += --exclude '**{_the.*,_*.marker*,*.diz,*.pdb,*.map}'
   else
