@@ -166,11 +166,12 @@ The resulting JDK is in `build/x86-server/images/jdk` and requires i686 with SSE
 The x86 Server VM includes C1 and C2. G1 is unavailable with C2 on x86
 because this port does not implement G1 late barrier expansion.
 
-For the Windows XP compatibility experiment, extract the x86
-`YY_Thunks_for_WinXP.obj` from the [YY-Thunks 1.2.3 Objs release](https://github.com/Chuyu-Team/YY-Thunks/releases/tag/v1.2.3).
-Add `--with-yy-thunks=/path/to/x86/YY_Thunks_for_WinXP.obj` to the Windows
-x86 configure command above. Configure verifies the object against the
-pinned release. The option links `java.exe`, `javaw.exe`, `jli.dll`,
+For the Windows XP compatibility experiment, add
+`--with-yy-thunks=/path/to/YY-Thunks-Objs.zip` to the Windows x86 configure
+command above. Use the [YY-Thunks 1.2.3 Objs release](https://github.com/Chuyu-Team/YY-Thunks/releases/tag/v1.2.3)
+or pass its extracted root directory (the directory containing `objs/`).
+Configure verifies the ZIP before extracting the x86 object and checks the
+object's SHA-256 for either input. The option links `java.exe`, `javaw.exe`, `jli.dll`,
 `java.dll`, and `jvm.dll` with the thunks and sets their PE subsystem
 version to 5.01. The same
 x86 binaries target XP x86 SP3 and WOW64 on XP Professional x64 SP2 and

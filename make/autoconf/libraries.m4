@@ -169,9 +169,9 @@ AC_DEFUN_ONCE([LIB_SETUP_LIBRARIES],
 ################################################################################
 AC_DEFUN_ONCE([LIB_SETUP_YY_THUNKS],
 [
-  AC_ARG_WITH(yy-thunks, [AS_HELP_STRING([--with-yy-thunks=<file>],
-      [link the Windows x86 launcher and runtime with the YY-Thunks 1.2.3 x86
-      YY_Thunks_for_WinXP.obj @<:@disabled@:>@])])
+  AC_ARG_WITH(yy-thunks, [AS_HELP_STRING([--with-yy-thunks=<path>],
+      [use the YY-Thunks 1.2.3 Objs ZIP or its extracted root directory
+      for the Windows x86 launcher and runtime @<:@disabled@:>@])])
 
   YY_THUNKS_OBJ=
   if test -n "$with_yy_thunks" && test "x$with_yy_thunks" != xno; then
@@ -179,19 +179,38 @@ AC_DEFUN_ONCE([LIB_SETUP_YY_THUNKS],
       AC_MSG_ERROR([--with-yy-thunks requires a Windows x86 target with the Microsoft toolchain])
     fi
     if test "x$with_yy_thunks" = xyes; then
-      AC_MSG_ERROR([--with-yy-thunks requires the path to the x86 YY_Thunks_for_WinXP.obj])
+      AC_MSG_ERROR([--with-yy-thunks requires the Objs ZIP or its extracted root directory])
     fi
-    YY_THUNKS_OBJ="$with_yy_thunks"
-    UTIL_FIXUP_PATH([YY_THUNKS_OBJ])
+    yy_thunks_package="$with_yy_thunks"
+    UTIL_FIXUP_PATH([yy_thunks_package])
     UTIL_REQUIRE_PROGS(SHA256SUM, sha256sum)
+    yy_thunks_member=objs/x86/YY_Thunks_for_WinXP.obj
+    yy_thunks_obj_sha=5a099db07a08c50380c24407e7481376230d737fdc818766b68a3b119de9877b
+    yy_thunks_zip_sha=4dc68ec8784e0afed7284e4393aec672873608161c3a5ae52faf618875d95b81
     AC_MSG_CHECKING([for the YY-Thunks 1.2.3 x86 Windows XP object])
-    if test -f "$YY_THUNKS_OBJ" && \
-        test "`$SHA256SUM "$YY_THUNKS_OBJ" | $CUT -d ' ' -f 1`" = \
-            5a099db07a08c50380c24407e7481376230d737fdc818766b68a3b119de9877b; then
-      AC_MSG_RESULT([$YY_THUNKS_OBJ])
+    if test -d "$yy_thunks_package"; then
+      YY_THUNKS_OBJ="$yy_thunks_package/$yy_thunks_member"
+      if ! $ECHO "$yy_thunks_obj_sha  $YY_THUNKS_OBJ" | $SHA256SUM -c --status; then
+        AC_MSG_ERROR([Expected the YY-Thunks 1.2.3 object at $YY_THUNKS_OBJ])
+      fi
     else
-      AC_MSG_ERROR([Expected the x86 YY_Thunks_for_WinXP.obj from the YY-Thunks 1.2.3 release])
+      if ! test -f "$yy_thunks_package" || \
+          ! $ECHO "$yy_thunks_zip_sha  $yy_thunks_package" | $SHA256SUM -c --status; then
+        AC_MSG_ERROR([Expected the official YY-Thunks 1.2.3 Objs ZIP or its extracted root directory])
+      fi
+      YY_THUNKS_OBJ="$CONFIGURESUPPORT_OUTPUTDIR/YY_Thunks_for_WinXP.obj"
+      if ! test -f "$YY_THUNKS_OBJ" || \
+          ! $ECHO "$yy_thunks_obj_sha  $YY_THUNKS_OBJ" | $SHA256SUM -c --status; then
+        yy_thunks_tmp=$($MKTEMP "$YY_THUNKS_OBJ.XXXXXXXX") || AC_MSG_ERROR([Cannot create temporary YY-Thunks object])
+        if ! $UNZIP -p "$yy_thunks_package" "$yy_thunks_member" > "$yy_thunks_tmp" || \
+            ! $ECHO "$yy_thunks_obj_sha  $yy_thunks_tmp" | $SHA256SUM -c --status || \
+            ! $MV "$yy_thunks_tmp" "$YY_THUNKS_OBJ"; then
+          $RM -f "$yy_thunks_tmp"
+          AC_MSG_ERROR([Cannot extract and verify $yy_thunks_member from $yy_thunks_package])
+        fi
+      fi
     fi
+    AC_MSG_RESULT([$YY_THUNKS_OBJ])
   fi
   AC_SUBST(YY_THUNKS_OBJ)
 ])
