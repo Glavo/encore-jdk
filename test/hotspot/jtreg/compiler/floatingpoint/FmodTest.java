@@ -28,7 +28,7 @@
  * @test
  * @bug 8308966
  * @summary Add intrinsic for float/double modulo for x86 AVX2 and AVX512
- * @run main compiler.floatingpoint.FmodTest
+ * @run main/othervm -Xbatch compiler.floatingpoint.FmodTest
  */
 
  package compiler.floatingpoint;
@@ -88,43 +88,31 @@
         Float.NaN,
       },
    };
-   public static void main(String[] args) throws Exception {
-     float f1, f2, f3;
-     boolean failure = false;
-     boolean print_failure = false;
+   static final float[][] finiteCases = {
+     { 25.138839f, (float) Math.TAU, 25.138839f - 4 * (float) Math.TAU },
+     { -4.0f, -2.0f, -0.0f },
+     // In units of Float.MIN_VALUE, the dividend is -2^276.
+     { -0x1.0p127f, 3 * Float.MIN_VALUE, -Float.MIN_VALUE },
+   };
+
+   static void check(float dividend, float divisor, float expected) {
+     float result = dividend % divisor;
+     if (Float.compare(result, expected) != 0) {
+       throw new AssertionError(dividend + " % " + divisor + " = " + result + ", expected " + expected);
+     }
+   }
+
+   public static void main(String[] args) {
      for (int i = 0; i < 100_000; i++) {
        for (int j = 0; j < op1.length; j++) {
          for (int k = 0; k < op2.length; k++) {
-           f1 = op1[j];
-           f2 = op2[k];
-           f3 = f1 % f2;
-
-           if (Float.isNaN(res[j][k])) {
-             if (!Float.isNaN(f3)) {
-               failure = true;
-               print_failure = true;
-             }
-           } else if (Float.isNaN(f3)) {
-             failure = true;
-             print_failure = true;
-           } else if (f3 != res[j][k]) {
-             failure = true;
-             print_failure = true;
-           }
-
-           if (print_failure) {
-             System.out.println( "Actual   " + f1 + " % " + f2 + " = " + f3);
-             System.out.println( "Expected " + f1 + " % " + f2 + " = " + res[j][k]);
-             print_failure = false;
-           }
+           check(op1[j], op2[k], res[j][k]);
          }
        }
+       for (float[] testCase : finiteCases) {
+         check(testCase[0], testCase[1], testCase[2]);
+       }
      }
-
-     if (failure) {
-       throw new RuntimeException("Test Failed");
-     } else {
-       System.out.println("Test passed.");
-     }
+     System.out.println("Test passed.");
    }
  }

@@ -3841,6 +3841,20 @@ class StubGenerator: public StubCodeGenerator {
     return start;
   }
 
+  address generate_libmFmod() {
+    StubCodeMark mark(this, StubGenStubId::fmod_id);
+    address start = __ pc();
+
+    __ enter();
+    // C ABI: fmod(double x, double y) returns the remainder in ST(0).
+    __ fld_d(Address(rbp, 4 * wordSize)); // y
+    __ fld_d(Address(rbp, 2 * wordSize)); // x
+    __ fremr(rax);
+    __ leave();
+    __ ret(0);
+    return start;
+  }
+
  address generate_libmExp() {
     StubGenStubId stub_id = StubGenStubId::dexp_id;
     StubCodeMark mark(this, stub_id);
@@ -4193,6 +4207,7 @@ class StubGenerator: public StubCodeGenerator {
         StubRoutines::_dtan = generate_libmTan();
       }
     }
+    StubRoutines::_fmod = generate_libmFmod();
   }
 
   void generate_continuation_stubs() {
