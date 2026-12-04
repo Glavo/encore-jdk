@@ -25,12 +25,16 @@
 
 package sun.nio.ch;
 
+import jdk.internal.util.OSVersion;
+
 /**
  * Creates this platform's default SelectorProvider
  */
 
 public class DefaultSelectorProvider {
-    private static final SelectorProviderImpl INSTANCE = new WEPollSelectorProvider();
+    private static final SelectorProviderImpl INSTANCE = OSVersion.current().major() < 6
+            ? new WindowsSelectorProvider()
+            : new WEPollSelectorProvider();
 
     /**
      * Prevent instantiation.

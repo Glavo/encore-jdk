@@ -38,6 +38,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.function.Consumer;
+import jdk.internal.misc.Blocker;
 import jdk.internal.misc.Unsafe;
 
 /**
@@ -165,24 +166,21 @@ class WindowsSelectorImpl extends SelectorImpl {
         // threads are created here and start waiting on startLock
         adjustThreadsCount();
         finishLock.reset(); // reset finishLock
-        // Wakeup helper threads, waiting on startLock, so they start polling.
-        // Redundant threads will exit here after wakeup.
-        startLock.startThreads();
-        // do polling in the main thread. Main thread is responsible for
-        // first MAX_SELECTABLE_FDS entries in pollArray.
         try {
             begin();
+            // Wake up helper threads to poll the remaining sets of sockets.
+            startLock.startThreads();
             try {
                 subSelector.poll();
             } catch (IOException e) {
                 finishLock.setException(e); // Save this exception
+            } finally {
+                if (!threads.isEmpty())
+                    finishLock.waitForHelperThreads();
             }
-            // Main thread is out of poll(). Wakeup others and wait for them
-            if (threads.size() > 0)
-                finishLock.waitForHelperThreads();
-          } finally {
-              end();
-          }
+        } finally {
+            end();
+        }
         // Done with poll(). Set wakeupSocket to nonsignaled  for the next run.
         finishLock.checkForException();
         processDeregisterQueue();
@@ -298,14 +296,16 @@ class WindowsSelectorImpl extends SelectorImpl {
                 // no helper threads finished yet. Wakeup them up.
                 wakeup();
             }
+            boolean interrupted = false;
             while (threadsToFinish != 0) {
                 try {
                     finishLock.wait();
                 } catch (InterruptedException e) {
-                    // Interrupted - set interrupted state.
-                    Thread.currentThread().interrupt();
+                    interrupted = true;
                 }
             }
+            if (interrupted)
+                Thread.currentThread().interrupt();
         }
 
         // sets IOException for this run
@@ -346,10 +346,15 @@ class WindowsSelectorImpl extends SelectorImpl {
             this.pollArrayIndex = (threadIndex + 1) * MAX_SELECTABLE_FDS;
         }
 
-        private int poll() throws IOException{ // poll for the main thread
-            return poll0(pollWrapper.pollArrayAddress,
-                         Math.min(totalChannels, MAX_SELECTABLE_FDS),
-                         readFds, writeFds, exceptFds, timeout, fdsBuffer);
+        private int poll() throws IOException { // poll for the main thread
+            boolean attempted = Blocker.begin(timeout != 0);
+            try {
+                return poll0(pollWrapper.pollArrayAddress,
+                             Math.min(totalChannels, MAX_SELECTABLE_FDS),
+                             readFds, writeFds, exceptFds, timeout, fdsBuffer);
+            } finally {
+                Blocker.end(attempted);
+            }
         }
 
         private int poll(int index) throws IOException {

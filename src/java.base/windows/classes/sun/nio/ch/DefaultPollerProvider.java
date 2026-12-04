@@ -27,7 +27,7 @@ package sun.nio.ch;
 import java.io.IOException;
 
 /**
- * Default PollerProvider for Windows based on wepoll.
+ * Default PollerProvider for Windows.
  */
 class DefaultPollerProvider extends PollerProvider {
     DefaultPollerProvider() { }
@@ -47,12 +47,19 @@ class DefaultPollerProvider extends PollerProvider {
     @Override
     Poller readPoller(boolean subPoller) throws IOException {
         assert !subPoller;
-        return new WEPollPoller(true);
+        return createPoller(true);
     }
 
     @Override
     Poller writePoller(boolean subPoller) throws IOException {
         assert !subPoller;
-        return new WEPollPoller(false);
+        return createPoller(false);
+    }
+
+    private static Poller createPoller(boolean read) throws IOException {
+        if (DefaultSelectorProvider.get() instanceof WindowsSelectorProvider provider) {
+            return new SelectPoller(provider, read);
+        }
+        return new WEPollPoller(read);
     }
 }

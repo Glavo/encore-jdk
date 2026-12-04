@@ -75,10 +75,16 @@ class PipeImpl
 
         public void init() throws IOException {
             LoopbackConnector connector = new LoopbackConnector();
-            connector.run();
-            if (ioe instanceof ClosedByInterruptException) {
+            // Creating a select poller's wakeup pipe must not park on the poller itself.
+            boolean needsPlatformThread = preferUnixDomain && Thread.currentThread().isVirtual()
+                    && sp instanceof WindowsSelectorProvider;
+            if (!needsPlatformThread) {
+                connector.run();
+            }
+            if (needsPlatformThread || ioe instanceof ClosedByInterruptException) {
+                boolean interrupted = ioe instanceof ClosedByInterruptException;
                 ioe = null;
-                Thread connThread = new Thread(connector, "LoopbackConnector") {
+                Thread connThread = new Thread(null, connector, "LoopbackConnector", 0, false) {
                     @Override
                     public void interrupt() {}
                 };
@@ -87,9 +93,13 @@ class PipeImpl
                     try {
                         connThread.join();
                         break;
-                    } catch (InterruptedException ex) {}
+                    } catch (InterruptedException ex) {
+                        interrupted = true;
+                    }
                 }
-                Thread.currentThread().interrupt();
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
             }
 
             if (ioe != null)
