@@ -1474,7 +1474,9 @@ bool Matcher::match_rule_supported(int opcode) {
     case Op_ReinterpretHF2S:
     case Op_SubHF:
     case Op_SqrtHF:
-      if (!VM_Version::supports_avx512_fp16()) {
+      // C2 folds Float16 constants using both conversion stubs.
+      if (!VM_Version::supports_avx512_fp16() ||
+          StubRoutines::hf2f_adr() == nullptr || StubRoutines::f2hf_adr() == nullptr) {
         return false;
       }
       break;

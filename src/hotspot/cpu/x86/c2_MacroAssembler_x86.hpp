@@ -44,10 +44,12 @@ public:
                              Register t, Register thread);
   void fast_unlock_lightweight(Register obj, Register reg_rax, Register t, Register thread);
 
-#ifdef _LP64
   void reconstruct_frame_pointer(Register rtmp);
   void verify_int_in_range(uint idx, const TypeInt* t, Register val);
+#ifdef _LP64
   void verify_long_in_range(uint idx, const TypeLong* t, Register val, Register tmp);
+#else
+  void verify_long_in_range(uint idx, const TypeLong* t, Register val_lo, Register val_hi);
 #endif
 
   // Generic instructions support for use in .ad files C2 code generation

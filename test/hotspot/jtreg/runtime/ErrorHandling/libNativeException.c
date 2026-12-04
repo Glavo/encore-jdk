@@ -33,3 +33,34 @@ const DWORD EX_CODE = 0xdeadbeef;
 JNIEXPORT void JNICALL Java_UncaughtNativeExceptionTest_00024Crasher_throwException(JNIEnv* env, jclass cls) {
   RaiseException(EX_CODE, EXCEPTION_NONCONTINUABLE, 0, NULL);
 }
+
+#ifdef _M_IX86
+JNIEXPORT jint JNICALL Java_Win32FpuRecovery_recoveredControlWord(JNIEnv* env, jclass cls) {
+  unsigned short saved;
+  unsigned short changed = 0x0f7b;  // Extended precision, truncate, divide-by-zero unmasked.
+  unsigned short recovered = 0;
+  float zero = 0.0f;
+  volatile int traps = 0;
+
+  __asm fnstcw saved
+  __try {
+    __asm {
+      fnclex
+      fldcw changed
+      fld1
+      fdiv zero
+      fwait
+      fnstcw recovered
+    }
+  } __except (GetExceptionCode() == EXCEPTION_FLT_DIVIDE_BY_ZERO && ++traps > 1
+              ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+    // Bound the test if the VM retries with the exception still unmasked.
+  }
+  __asm {
+    fnclex
+    fstp st(0)
+    fldcw saved
+  }
+  return recovered;
+}
+#endif

@@ -47,6 +47,7 @@
 #include "runtime/timer.hpp"
 #include "symbolengine.hpp"
 #include "unwind_windows_x86.hpp"
+#include "utilities/bytes.hpp"
 #include "utilities/events.hpp"
 #include "utilities/vmError.hpp"
 #include "windbghelp.hpp"
@@ -212,6 +213,20 @@ bool os::win32::register_code_area(char *low, char *high) {
 }
 
 //-----------------------------------------------------------------------------
+#ifndef AMD64
+static bool restore_x87_control(address control_word, address status_word) {
+  // The Win32 exception filter can be installed before the initial stubs exist.
+  const u2 standard = static_cast<u2>(StubRoutines::x86::fpu_cntrl_wrd_std());
+  if (standard == 0 || Bytes::get_native_u2(control_word) == standard) {
+    return false;
+  }
+  Bytes::put_native_u2(control_word, standard);
+  // Clear the exception flags, stack fault, exception summary, and busy bit.
+  Bytes::put_native_u2(status_word, Bytes::get_native_u2(status_word) & ~0x80ff);
+  return true;
+}
+#endif
+
 bool handle_FLT_exception(struct _EXCEPTION_POINTERS* exceptionInfo) {
   // handle exception caused by native method modifying control word
   DWORD exception_code = exceptionInfo->ExceptionRecord->ExceptionCode;
@@ -242,12 +257,17 @@ bool handle_FLT_exception(struct _EXCEPTION_POINTERS* exceptionInfo) {
       return true;
     }
 #else
-    DWORD control = StubRoutines::x86::fpu_cntrl_wrd_std();
-    if (control != ctx->FloatSave.ControlWord) {
-      ctx->FloatSave.ControlWord = control | 0xffffffc0;
-      ctx->FloatSave.StatusWord &= 0xffffff00;
-      return true;
+    bool restored = false;
+    if ((ctx->ContextFlags & CONTEXT_FLOATING_POINT) == CONTEXT_FLOATING_POINT) {
+      restored = restore_x87_control((address)&ctx->FloatSave.ControlWord,
+                                     (address)&ctx->FloatSave.StatusWord);
     }
+    // Windows can resume from the FXSAVE copy when the context contains both.
+    if ((ctx->ContextFlags & CONTEXT_EXTENDED_REGISTERS) == CONTEXT_EXTENDED_REGISTERS) {
+      restored |= restore_x87_control(ctx->ExtendedRegisters + offsetof(XSAVE_FORMAT, ControlWord),
+                                      ctx->ExtendedRegisters + offsetof(XSAVE_FORMAT, StatusWord));
+    }
+    return restored;
 #endif
   }
   }

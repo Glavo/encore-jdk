@@ -829,7 +829,6 @@ void C2_MacroAssembler::fast_unlock_lightweight(Register obj, Register reg_rax, 
   // C2 uses the value of ZF to determine the continuation.
 }
 
-#ifdef _LP64
 static void abort_verify_int_in_range(uint idx, jint val, jint lo, jint hi) {
   fatal("Invalid CastII, idx: %u, val: %d, lo: %d, hi: %d", idx, val, lo, hi);
 }
@@ -849,7 +848,7 @@ void C2_MacroAssembler::reconstruct_frame_pointer(Register rtmp) {
     // Verify frame pointer value in rbp.
     reconstruct_frame_pointer_helper(this, rtmp);
     Label L_success;
-    cmpq(rbp, rtmp);
+    cmpptr(rbp, rtmp);
     jccb(Assembler::equal, L_success);
     STOP("frame pointer mismatch");
     bind(L_success);
@@ -883,11 +882,21 @@ void C2_MacroAssembler::verify_int_in_range(uint idx, const TypeInt* t, Register
   }
 
   bind(fail);
+#ifdef _LP64
   movl(c_rarg0, idx);
   movl(c_rarg1, val);
   movl(c_rarg2, lo);
   movl(c_rarg3, hi);
   reconstruct_frame_pointer(rscratch1);
+#else
+  movl(rax, val); // val may be rbp
+  reconstruct_frame_pointer(rcx);
+  andptr(rsp, -StackAlignmentInBytes);
+  push(hi);
+  push(lo);
+  push(rax);
+  push(idx);
+#endif
   call(RuntimeAddress(CAST_FROM_FN_PTR(address, abort_verify_int_in_range)));
   hlt();
   bind(succeed);
@@ -898,6 +907,7 @@ static void abort_verify_long_in_range(uint idx, jlong val, jlong lo, jlong hi) 
   fatal("Invalid CastLL, idx: %u, val: " JLONG_FORMAT ", lo: " JLONG_FORMAT ", hi: " JLONG_FORMAT, idx, val, lo, hi);
 }
 
+#ifdef _LP64
 void C2_MacroAssembler::verify_long_in_range(uint idx, const TypeLong* t, Register val, Register tmp) {
   jlong lo = t->_lo;
   jlong hi = t->_hi;
@@ -937,6 +947,54 @@ void C2_MacroAssembler::verify_long_in_range(uint idx, const TypeLong* t, Regist
   mov64(c_rarg2, lo);
   mov64(c_rarg3, hi);
   reconstruct_frame_pointer(rscratch1);
+  call(RuntimeAddress(CAST_FROM_FN_PTR(address, abort_verify_long_in_range)));
+  hlt();
+  bind(succeed);
+  BLOCK_COMMENT("} // CastLL");
+}
+#else
+void C2_MacroAssembler::verify_long_in_range(uint idx, const TypeLong* t, Register val_lo, Register val_hi) {
+  jlong lo = t->_lo;
+  jlong hi = t->_hi;
+  assert(lo < hi, "type should not be empty or constant, idx: %u, lo: " JLONG_FORMAT ", hi: " JLONG_FORMAT, idx, lo, hi);
+  if (t == TypeLong::LONG) {
+    return;
+  }
+
+  BLOCK_COMMENT("CastLL {");
+  Label fail, succeed;
+  auto check_bound = [&](jlong bound, Condition high_outside, Condition low_outside) {
+    Label next;
+    cmpl(val_hi, high(bound));
+    jccb(high_outside, fail);
+    jccb(Assembler::notEqual, next);
+    cmpl(val_lo, low(bound));
+    jccb(low_outside, fail);
+    bind(next);
+  };
+  if (lo != min_jlong) {
+    check_bound(lo, Assembler::less, Assembler::below);
+  }
+  if (hi != max_jlong) {
+    check_bound(hi, Assembler::greater, Assembler::above);
+  }
+  jmpb(succeed);
+
+  bind(fail);
+  // Save the pair before reconstructing rbp. Only a low word can be in rax.
+  assert(val_hi != rax, "unexpected long register pair");
+  movl(rax, val_lo);
+  movl(rdx, val_hi);
+  reconstruct_frame_pointer(rcx);
+  andptr(rsp, -StackAlignmentInBytes);
+  subptr(rsp, wordSize); // pad the seven argument words for the C call
+  push(high(hi));
+  push(low(hi));
+  push(high(lo));
+  push(low(lo));
+  push(rdx);
+  push(rax);
+  push(idx);
   call(RuntimeAddress(CAST_FROM_FN_PTR(address, abort_verify_long_in_range)));
   hlt();
   bind(succeed);

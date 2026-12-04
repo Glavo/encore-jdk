@@ -7019,6 +7019,7 @@ instruct castPP( eRegP dst ) %{
 %}
 
 instruct castII( rRegI dst ) %{
+  predicate(VerifyConstraintCasts == 0);
   match(Set dst (CastII dst));
   format %{ "#castII of $dst" %}
   ins_encode( /*empty encoding*/ );
@@ -7026,12 +7027,35 @@ instruct castII( rRegI dst ) %{
   ins_pipe( empty );
 %}
 
+instruct castII_checked(rRegI dst, eFlagsReg cr) %{
+  predicate(VerifyConstraintCasts > 0);
+  match(Set dst (CastII dst));
+  effect(KILL cr);
+  format %{ "# cast_checked_II $dst" %}
+  ins_encode %{
+    __ verify_int_in_range(_idx, bottom_type()->is_int(), $dst$$Register);
+  %}
+  ins_pipe(pipe_slow);
+%}
+
 instruct castLL( eRegL dst ) %{
+  predicate(VerifyConstraintCasts == 0);
   match(Set dst (CastLL dst));
   format %{ "#castLL of $dst" %}
   ins_encode( /*empty encoding*/ );
   ins_cost(0);
   ins_pipe( empty );
+%}
+
+instruct castLL_checked(eRegL dst, eFlagsReg cr) %{
+  predicate(VerifyConstraintCasts > 0);
+  match(Set dst (CastLL dst));
+  effect(KILL cr);
+  format %{ "# cast_checked_LL $dst" %}
+  ins_encode %{
+    __ verify_long_in_range(_idx, bottom_type()->is_long(), $dst$$Register, HIGH_FROM_LOW($dst$$Register));
+  %}
+  ins_pipe(pipe_slow);
 %}
 
 instruct castFF( regF dst ) %{
@@ -7159,16 +7183,24 @@ instruct compareAndExchangeP( pRegP mem_ptr, eAXRegP oldval, eCXRegP newval, eFl
 instruct compareAndExchangeB( pRegP mem_ptr, eAXRegI oldval, eCXRegI newval, eFlagsReg cr) %{
   match(Set oldval (CompareAndExchangeB mem_ptr (Binary oldval newval)));
   effect(KILL cr);
-  format %{ "CMPXCHGB [$mem_ptr],$newval\t# If EAX==[$mem_ptr] Then store $newval into [$mem_ptr]\n\t" %}
-  ins_encode( enc_cmpxchgb(mem_ptr) );
+  format %{ "CMPXCHGB [$mem_ptr],$newval\t# $oldval -> byte" %}
+  ins_encode %{
+    __ lock();
+    __ cmpxchgb($newval$$Register, Address($mem_ptr$$Register, 0));
+    __ narrow_subword_type($oldval$$Register, T_BYTE);
+  %}
   ins_pipe( pipe_cmpxchg );
 %}
 
 instruct compareAndExchangeS( pRegP mem_ptr, eAXRegI oldval, eCXRegI newval, eFlagsReg cr) %{
   match(Set oldval (CompareAndExchangeS mem_ptr (Binary oldval newval)));
   effect(KILL cr);
-  format %{ "CMPXCHGW [$mem_ptr],$newval\t# If EAX==[$mem_ptr] Then store $newval into [$mem_ptr]\n\t" %}
-  ins_encode( enc_cmpxchgw(mem_ptr) );
+  format %{ "CMPXCHGW [$mem_ptr],$newval\t# $oldval -> short" %}
+  ins_encode %{
+    __ lock();
+    __ cmpxchgw($newval$$Register, Address($mem_ptr$$Register, 0));
+    __ narrow_subword_type($oldval$$Register, T_SHORT);
+  %}
   ins_pipe( pipe_cmpxchg );
 %}
 
@@ -7196,10 +7228,11 @@ instruct xaddB_no_res( memory mem, Universe dummy, immI add, eFlagsReg cr) %{
 instruct xaddB( memory mem, xRegI newval, eFlagsReg cr) %{
   match(Set newval (GetAndAddB mem newval));
   effect(KILL cr);
-  format %{ "XADDB  [$mem],$newval" %}
+  format %{ "XADDB  [$mem],$newval\t# $newval -> byte" %}
   ins_encode %{
     __ lock();
     __ xaddb($mem$$Address, $newval$$Register);
+    __ narrow_subword_type($newval$$Register, T_BYTE);
   %}
   ins_pipe( pipe_cmpxchg );
 %}
@@ -7219,10 +7252,11 @@ instruct xaddS_no_res( memory mem, Universe dummy, immI add, eFlagsReg cr) %{
 instruct xaddS( memory mem, rRegI newval, eFlagsReg cr) %{
   match(Set newval (GetAndAddS mem newval));
   effect(KILL cr);
-  format %{ "XADDS  [$mem],$newval" %}
+  format %{ "XADDS  [$mem],$newval\t# $newval -> short" %}
   ins_encode %{
     __ lock();
     __ xaddw($mem$$Address, $newval$$Register);
+    __ narrow_subword_type($newval$$Register, T_SHORT);
   %}
   ins_pipe( pipe_cmpxchg );
 %}
@@ -7253,18 +7287,20 @@ instruct xaddI( memory mem, rRegI newval, eFlagsReg cr) %{
 // Important to match to xRegI: only 8-bit regs.
 instruct xchgB( memory mem, xRegI newval) %{
   match(Set newval (GetAndSetB mem newval));
-  format %{ "XCHGB  $newval,[$mem]" %}
+  format %{ "XCHGB  $newval,[$mem]\t# $newval -> byte" %}
   ins_encode %{
     __ xchgb($newval$$Register, $mem$$Address);
+    __ narrow_subword_type($newval$$Register, T_BYTE);
   %}
   ins_pipe( pipe_cmpxchg );
 %}
 
 instruct xchgS( memory mem, rRegI newval) %{
   match(Set newval (GetAndSetS mem newval));
-  format %{ "XCHGW  $newval,[$mem]" %}
+  format %{ "XCHGW  $newval,[$mem]\t# $newval -> short" %}
   ins_encode %{
     __ xchgw($newval$$Register, $mem$$Address);
+    __ narrow_subword_type($newval$$Register, T_SHORT);
   %}
   ins_pipe( pipe_cmpxchg );
 %}

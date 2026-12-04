@@ -1562,7 +1562,11 @@ bool TypeH::is_nan() const {
 #ifndef PRODUCT
 void TypeH::dump2(Dict &d, uint depth, outputStream* st) const {
   Type::dump2(d,depth, st);
-  st->print("%f", getf());
+  if (StubRoutines::hf2f_adr() != nullptr) {
+    st->print("%f", getf());
+  } else {
+    st->print("0x%04x", geth() & 0xffffu);
+  }
 }
 #endif
 
