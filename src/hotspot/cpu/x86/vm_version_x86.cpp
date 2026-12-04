@@ -361,6 +361,8 @@ class VM_Version_StubGenerator: public StubCodeGenerator {
     //
     __ bind(std_cpuid24);
     __ movl(rax, 0x24);
+    __ cmpl(rax, Address(rbp, in_bytes(VM_Version::std_cpuid0_offset())));
+    __ jccb(Assembler::above, ext_cpuid);
     __ movl(rcx, 0);
     __ cpuid();
     __ lea(rsi, Address(rbp, in_bytes(VM_Version::std_cpuid24_offset())));
@@ -520,24 +522,29 @@ class VM_Version_StubGenerator: public StubCodeGenerator {
     //
     int saved_useavx = UseAVX;
     int saved_usesse = UseSSE;
+    const Register saved_zmm = rbx;
 
     // If UseAVX is uninitialized or is set by the user to include EVEX
     if (use_evex) {
-      // check _cpuid_info.sef_cpuid7_ebx.bits.avx512f
-      // OR check _cpuid_info.sefsl1_cpuid7_edx.bits.avx10
-      __ lea(rsi, Address(rbp, in_bytes(VM_Version::sef_cpuid7_offset())));
-      __ movl(rax, 0x10000);
-      __ andl(rax, Address(rsi, 4));
-      __ lea(rsi, Address(rbp, in_bytes(VM_Version::sefsl1_cpuid7_offset())));
-      __ movl(rbx, 0x80000);
-      __ andl(rbx, Address(rsi, 4));
-      __ orl(rax, rbx);
-      __ jccb(Assembler::equal, legacy_setup); // jump if EVEX is not supported
+      Label check_zmm_state;
+      __ testl(Address(rbp, in_bytes(VM_Version::sef_cpuid7_offset()) + 4), 1 << 16); // AVX512F
+      __ jccb(Assembler::notZero, check_zmm_state);
+      // Match the Intel AVX10 version and VL512 checks in CpuidInfo::feature_flags().
+      __ cmpl(Address(rbp, in_bytes(VM_Version::std_cpuid0_offset()) + 4), 0x756e6547); // 'uneG'
+      __ jcc(Assembler::notEqual, legacy_setup);
+      __ testl(Address(rbp, in_bytes(VM_Version::sefsl1_cpuid7_offset()) + 4), 1 << 19); // AVX10
+      __ jcc(Assembler::zero, legacy_setup);
+      __ movl(rax, Address(rbp, in_bytes(VM_Version::std_cpuid24_offset()) + 4));
+      __ testl(rax, 0xff); // AVX10 version
+      __ jcc(Assembler::zero, legacy_setup);
+      __ testl(rax, 1 << 18); // 512-bit vectors
+      __ jcc(Assembler::zero, legacy_setup);
+      __ bind(check_zmm_state);
       // check _cpuid_info.xem_xcr0_eax.bits.opmask
       // check _cpuid_info.xem_xcr0_eax.bits.zmm512
       // check _cpuid_info.xem_xcr0_eax.bits.zmm32
       __ movl(rax, 0xE0);
-      __ andl(rax, Address(rbp, in_bytes(VM_Version::xem_xcr0_offset()))); // xcr0 bits sse | ymm
+      __ andl(rax, Address(rbp, in_bytes(VM_Version::xem_xcr0_offset())));
       __ cmpl(rax, 0xE0);
       __ jccb(Assembler::notEqual, legacy_setup); // jump if EVEX is not supported
 
@@ -548,6 +555,7 @@ class VM_Version_StubGenerator: public StubCodeGenerator {
         __ jcc(Assembler::equal, legacy_setup);
       }
       // EVEX setup: run in lowest evex mode
+      __ movl(saved_zmm, 1);
       VM_Version::set_evex_cpuFeatures(); // Enable temporary to pass asserts
       UseAVX = 3;
       UseSSE = 2;
@@ -578,6 +586,9 @@ class VM_Version_StubGenerator: public StubCodeGenerator {
     }
 
     __ bind(legacy_setup);
+    if (use_evex) {
+      __ xorl(saved_zmm, saved_zmm);
+    }
     // AVX setup
     VM_Version::set_avx_cpuFeatures(); // Enable temporary to pass asserts
     UseAVX = 1;
@@ -615,27 +626,10 @@ class VM_Version_StubGenerator: public StubCodeGenerator {
     VM_Version::set_cpuinfo_cont_addr(__ pc());
     // Returns here after signal. Save xmm0 to check it later.
 
-    // If UseAVX is uninitialized or is set by the user to include EVEX
+    // Restore using the same vector width selected before the signal.
     if (use_evex) {
-      // check _cpuid_info.sef_cpuid7_ebx.bits.avx512f
-      __ lea(rsi, Address(rbp, in_bytes(VM_Version::sef_cpuid7_offset())));
-      __ movl(rax, 0x10000);
-      __ andl(rax, Address(rsi, 4));
-      __ jcc(Assembler::equal, legacy_save_restore);
-      // check _cpuid_info.xem_xcr0_eax.bits.opmask
-      // check _cpuid_info.xem_xcr0_eax.bits.zmm512
-      // check _cpuid_info.xem_xcr0_eax.bits.zmm32
-      __ movl(rax, 0xE0);
-      __ andl(rax, Address(rbp, in_bytes(VM_Version::xem_xcr0_offset()))); // xcr0 bits sse | ymm
-      __ cmpl(rax, 0xE0);
-      __ jcc(Assembler::notEqual, legacy_save_restore);
-
-      if (FLAG_IS_DEFAULT(UseAVX)) {
-        __ lea(rsi, Address(rbp, in_bytes(VM_Version::std_cpuid1_offset())));
-        __ movl(rax, Address(rsi, 0));
-        __ cmpl(rax, 0x50654);              // If it is Skylake
-        __ jcc(Assembler::equal, legacy_save_restore);
-      }
+      __ testl(saved_zmm, saved_zmm);
+      __ jcc(Assembler::zero, legacy_save_restore);
       // EVEX check: run in lowest evex mode
       VM_Version::set_evex_cpuFeatures(); // Enable temporary to pass asserts
       UseAVX = 3;

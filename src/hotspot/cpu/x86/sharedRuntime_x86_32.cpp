@@ -2718,103 +2718,51 @@ RuntimeStub* SharedRuntime::generate_throw_exception(SharedStubId id, address ru
 
 #if INCLUDE_JFR
 
-static void jfr_prologue(address the_pc, MacroAssembler* masm) {
-  Register java_thread = rdi;
-  __ get_thread(java_thread);
-  __ set_last_Java_frame(java_thread, rsp, rbp, the_pc, noreg);
-  __ movptr(Address(rsp, 0), java_thread);
-}
+static RuntimeStub* generate_jfr_stub(SharedStubId id, address runtime_entry) {
+  enum layout {
+    thread_arg_off,
+    saved_thread_off,
+    rbp_off,
+    ret_pc,
+    framesize
+  };
+  static_assert(framesize * wordSize == StackAlignmentInBytes);
 
-// The handle is dereferenced through a load barrier.
-static void jfr_epilogue(MacroAssembler* masm) {
-  Register java_thread = rdi;
+  const char* name = SharedRuntime::stub_name(id);
+  CodeBuffer code(name, 1024, 64);
+  OopMapSet* oop_maps = new OopMapSet();
+  MacroAssembler* masm = new MacroAssembler(&code);
+  Register java_thread = rcx;
+
   __ get_thread(java_thread);
+  __ enter();
+  __ push(java_thread);  // Keep a private copy across the C call.
+  __ push(java_thread);  // First C argument.
+  int frame_complete = __ offset();
+
+  __ set_last_Java_frame(java_thread, rsp, rbp, nullptr, noreg);
+  __ call(RuntimeAddress(runtime_entry));
+  oop_maps->add_gc_map(__ offset(), new OopMap(framesize, 0));
+
+  __ movptr(java_thread, Address(rsp, saved_thread_off * wordSize));
   __ reset_last_Java_frame(java_thread, true);
+  if (id == SharedStubId::jfr_write_checkpoint_id) {
+    __ resolve_global_jobject(rax, java_thread, rdx);
+  }
+  __ leave();
+  __ ret(0);
+
+  return RuntimeStub::new_runtime_stub(name, &code, frame_complete, framesize, oop_maps, false);
 }
 
-// For c2: c_rarg0 is junk, call to runtime to write a checkpoint.
-// It returns a jobject handle to the event writer.
-// The handle is dereferenced and the return value is the event writer oop.
 RuntimeStub* SharedRuntime::generate_jfr_write_checkpoint() {
-  enum layout {
-    FPUState_off         = 0,
-    rbp_off              = FPUStateSizeInWords,
-    rdi_off,
-    rsi_off,
-    rcx_off,
-    rbx_off,
-    saved_argument_off,
-    saved_argument_off2, // 2nd half of double
-    framesize
-  };
-
-  int insts_size = 1024;
-  int locs_size = 64;
-  const char* name = SharedRuntime::stub_name(SharedStubId::jfr_write_checkpoint_id);
-  CodeBuffer code(name, insts_size, locs_size);
-  OopMapSet* oop_maps = new OopMapSet();
-  MacroAssembler* masm = new MacroAssembler(&code);
-
-  address start = __ pc();
-  __ enter();
-  int frame_complete = __ pc() - start;
-  address the_pc = __ pc();
-  jfr_prologue(the_pc, masm);
-  __ call_VM_leaf(CAST_FROM_FN_PTR(address, JfrIntrinsicSupport::write_checkpoint), 1);
-  jfr_epilogue(masm);
-  __ resolve_global_jobject(rax, rdi, rdx);
-  __ leave();
-  __ ret(0);
-
-  OopMap* map = new OopMap(framesize, 1); // rbp
-  oop_maps->add_gc_map(the_pc - start, map);
-
-  RuntimeStub* stub = // codeBlob framesize is in words (not VMRegImpl::slot_size)
-    RuntimeStub::new_runtime_stub(name, &code, frame_complete,
-                                  (framesize >> (LogBytesPerWord - LogBytesPerInt)),
-                                  oop_maps, false);
-  return stub;
+  return generate_jfr_stub(SharedStubId::jfr_write_checkpoint_id,
+                           CAST_FROM_FN_PTR(address, JfrIntrinsicSupport::write_checkpoint));
 }
 
-// For c2: call to return a leased buffer.
 RuntimeStub* SharedRuntime::generate_jfr_return_lease() {
-  enum layout {
-    FPUState_off = 0,
-    rbp_off = FPUStateSizeInWords,
-    rdi_off,
-    rsi_off,
-    rcx_off,
-    rbx_off,
-    saved_argument_off,
-    saved_argument_off2, // 2nd half of double
-    framesize
-  };
-
-  int insts_size = 1024;
-  int locs_size = 64;
-  const char* name = SharedRuntime::stub_name(SharedStubId::jfr_return_lease_id);
-  CodeBuffer code(name, insts_size, locs_size);
-  OopMapSet* oop_maps = new OopMapSet();
-  MacroAssembler* masm = new MacroAssembler(&code);
-
-  address start = __ pc();
-  __ enter();
-  int frame_complete = __ pc() - start;
-  address the_pc = __ pc();
-  jfr_prologue(the_pc, masm);
-  __ call_VM_leaf(CAST_FROM_FN_PTR(address, JfrIntrinsicSupport::return_lease), 1);
-  jfr_epilogue(masm);
-  __ leave();
-  __ ret(0);
-
-  OopMap* map = new OopMap(framesize, 1); // rbp
-  oop_maps->add_gc_map(the_pc - start, map);
-
-  RuntimeStub* stub = // codeBlob framesize is in words (not VMRegImpl::slot_size)
-    RuntimeStub::new_runtime_stub(name, &code, frame_complete,
-                                  (framesize >> (LogBytesPerWord - LogBytesPerInt)),
-                                  oop_maps, false);
-  return stub;
+  return generate_jfr_stub(SharedStubId::jfr_return_lease_id,
+                           CAST_FROM_FN_PTR(address, JfrIntrinsicSupport::return_lease));
 }
 
 #endif // INCLUDE_JFR
