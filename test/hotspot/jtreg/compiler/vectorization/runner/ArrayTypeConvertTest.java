@@ -37,27 +37,13 @@
  * @run main/othervm -Xbootclasspath/a:.
  *                   -XX:+UnlockDiagnosticVMOptions
  *                   -XX:+WhiteBoxAPI
- *                   compiler.vectorization.runner.ArrayTypeConvertTest nCOH_nAV
- *
- * @run main/othervm -Xbootclasspath/a:.
- *                   -XX:+UnlockDiagnosticVMOptions
- *                   -XX:+WhiteBoxAPI
- *                   compiler.vectorization.runner.ArrayTypeConvertTest nCOH_yAV
- *
- * @run main/othervm -Xbootclasspath/a:.
- *                   -XX:+UnlockDiagnosticVMOptions
- *                   -XX:+WhiteBoxAPI
- *                   compiler.vectorization.runner.ArrayTypeConvertTest yCOH_nAV
- *
- * @run main/othervm -Xbootclasspath/a:.
- *                   -XX:+UnlockDiagnosticVMOptions
- *                   -XX:+WhiteBoxAPI
- *                   compiler.vectorization.runner.ArrayTypeConvertTest yCOH_yAV
+ *                   compiler.vectorization.runner.ArrayTypeConvertTest
  */
 
 package compiler.vectorization.runner;
 
 import compiler.lib.ir_framework.*;
+import compiler.vectorization.VectorAlignmentScenarios;
 
 // Explanation about AlignVector: we require 8-byte alignment of all addresses.
 // But the array base offset changes with UseCompactObjectHeaders.
@@ -65,16 +51,9 @@ import compiler.lib.ir_framework.*;
 
 public class ArrayTypeConvertTest extends VectorizationTestRunner {
 
-    // We must pass the flags directly to the test-VM, and not the driver vm in the @run above.
     @Override
-    protected String[] testVMFlags(String[] args) {
-        return switch (args[0]) {
-            case "nCOH_nAV" -> new String[]{"-XX:-UseCompactObjectHeaders", "-XX:-AlignVector"};
-            case "nCOH_yAV" -> new String[]{"-XX:-UseCompactObjectHeaders", "-XX:+AlignVector"};
-            case "yCOH_nAV" -> new String[]{"-XX:+UseCompactObjectHeaders", "-XX:-AlignVector"};
-            case "yCOH_yAV" -> new String[]{"-XX:+UseCompactObjectHeaders", "-XX:+AlignVector"};
-            default -> { throw new RuntimeException("Test argument not recognized: " + args[0]); }
-        };
+    protected void configureTestVM(TestFramework framework) {
+        framework.addScenarios(VectorAlignmentScenarios.scenarios());
     }
 
     private static final int SIZE = 543;
@@ -234,7 +213,12 @@ public class ArrayTypeConvertTest extends VectorizationTestRunner {
     // ---------------- Convert Subword-I to F/D ----------------
     @Test
     @IR(applyIfCPUFeatureOr = {"asimd", "true", "avx2", "true", "rvv", "true"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = {"AlignVector", "false", "UseCompactObjectHeaders", "false"},
+        counts = {IRNode.VECTOR_CAST_S2F, IRNode.VECTOR_SIZE + "min(max_short, max_float)", ">0"})
+    @IR(applyIfCPUFeatureOr = {"asimd", "true", "avx2", "true", "rvv", "true"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
         counts = {IRNode.VECTOR_CAST_S2F, IRNode.VECTOR_SIZE + "min(max_short, max_float)", ">0"})
     public float[] convertShortToFloat() {
         float[] res = new float[SIZE];
@@ -353,13 +337,28 @@ public class ArrayTypeConvertTest extends VectorizationTestRunner {
     // ---------------- Convert F/D to Subword-I ----------------
     @Test
     @IR(applyIfCPUFeatureOr = {"asimd", "true", "avx2", "true", "avx10_2", "true", "rvv", "true"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = {"AlignVector", "false", "UseCompactObjectHeaders", "false"},
         counts = {IRNode.VECTOR_CAST_F2S, IRNode.VECTOR_SIZE + "min(max_float, max_short)", "> 0"})
+    @IR(applyIfCPUFeatureOr = {"asimd", "true", "avx2", "true", "avx10_2", "true", "rvv", "true"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
+        counts = {IRNode.VECTOR_CAST_F2S, IRNode.VECTOR_SIZE + "min(max_float, max_short)", "> 0"})
     @IR(counts = {IRNode.X86_VCAST_F2X, "> 0"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = {"AlignVector", "false", "UseCompactObjectHeaders", "false"},
         applyIfCPUFeatureAnd = {"avx2", "true", "avx10_2", "false"})
+    @IR(counts = {IRNode.X86_VCAST_F2X, "> 0"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
+        applyIfCPUFeatureAnd = {"avx2", "true", "avx10_2", "false"})
     @IR(counts = {IRNode.X86_VCAST_F2X_AVX10, "> 0"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = {"AlignVector", "false", "UseCompactObjectHeaders", "false"},
+        applyIfCPUFeature = {"avx10_2", "true"})
+    @IR(counts = {IRNode.X86_VCAST_F2X_AVX10, "> 0"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
         applyIfCPUFeature = {"avx10_2", "true"})
     public short[] convertFloatToShort() {
         short[] res = new short[SIZE];
@@ -378,13 +377,28 @@ public class ArrayTypeConvertTest extends VectorizationTestRunner {
 
     @Test
     @IR(applyIfCPUFeatureOr = {"asimd", "true", "avx2", "true", "avx10_2", "true", "rvv", "true"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = {"AlignVector", "false", "UseCompactObjectHeaders", "false"},
         counts = {IRNode.VECTOR_CAST_F2S, IRNode.VECTOR_SIZE + "min(max_float, max_char)", "> 0"})
+    @IR(applyIfCPUFeatureOr = {"asimd", "true", "avx2", "true", "avx10_2", "true", "rvv", "true"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
+        counts = {IRNode.VECTOR_CAST_F2S, IRNode.VECTOR_SIZE + "min(max_float, max_char)", "> 0"})
     @IR(counts = {IRNode.X86_VCAST_F2X, "> 0"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = {"AlignVector", "false", "UseCompactObjectHeaders", "false"},
         applyIfCPUFeatureAnd = {"avx2", "true", "avx10_2", "false"})
+    @IR(counts = {IRNode.X86_VCAST_F2X, "> 0"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
+        applyIfCPUFeatureAnd = {"avx2", "true", "avx10_2", "false"})
     @IR(counts = {IRNode.X86_VCAST_F2X_AVX10, "> 0"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = {"AlignVector", "false", "UseCompactObjectHeaders", "false"},
+        applyIfCPUFeature = {"avx10_2", "true"})
+    @IR(counts = {IRNode.X86_VCAST_F2X_AVX10, "> 0"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
         applyIfCPUFeature = {"avx10_2", "true"})
     public char[] convertFloatToChar() {
         char[] res = new char[SIZE];

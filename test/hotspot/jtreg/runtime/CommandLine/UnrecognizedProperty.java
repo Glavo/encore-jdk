@@ -36,7 +36,7 @@ import jdk.test.lib.process.OutputAnalyzer;
 public class UnrecognizedProperty {
     public static void main(String[] args) throws Exception {
         ProcessBuilder pb = ProcessTools.createLimitedTestJavaProcessBuilder(
-            "-D-D");
+            "-Duser.language=en", "-D-D");
 
         OutputAnalyzer output = new OutputAnalyzer(pb.start());
         output.shouldContain("Usage: java");

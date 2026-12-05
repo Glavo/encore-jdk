@@ -35,6 +35,7 @@
 import java.util.*;
 import java.math.BigInteger;
 
+import jdk.test.lib.Platform;
 import jdk.test.lib.process.ProcessTools;
 import jdk.test.lib.process.OutputAnalyzer;
 
@@ -92,7 +93,7 @@ public class TestOldGrowthTriggers {
             return;
         }
 
-        testOld("-Xlog:gc",
+        String[] options = {"-Xlog:gc",
                 "-Xms96m",
                 "-Xmx96m",
                 "-XX:+UnlockDiagnosticVMOptions",
@@ -101,18 +102,12 @@ public class TestOldGrowthTriggers {
                 "-XX:ShenandoahGCMode=generational",
                 "-XX:ShenandoahGuaranteedYoungGCInterval=0",
                 "-XX:ShenandoahGuaranteedOldGCInterval=0"
-        );
-
-        testOld("-Xlog:gc",
-                "-Xms96m",
-                "-Xmx96m",
-                "-XX:+UnlockDiagnosticVMOptions",
-                "-XX:+UnlockExperimentalVMOptions",
-                "-XX:+UseShenandoahGC",
-                "-XX:ShenandoahGCMode=generational",
-                "-XX:ShenandoahGuaranteedYoungGCInterval=0",
-                "-XX:ShenandoahGuaranteedOldGCInterval=0",
-                "-XX:+UseCompactObjectHeaders"
-        );
+        };
+        testOld(options);
+        if (Platform.is64bit()) {
+            String[] compact = Arrays.copyOf(options, options.length + 1);
+            compact[options.length] = "-XX:+UseCompactObjectHeaders";
+            testOld(compact);
+        }
     }
 }

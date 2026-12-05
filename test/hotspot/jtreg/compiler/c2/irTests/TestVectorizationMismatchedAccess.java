@@ -25,6 +25,7 @@
 package compiler.c2.irTests;
 
 import compiler.lib.ir_framework.*;
+import compiler.vectorization.VectorAlignmentScenarios;
 import jdk.test.lib.Utils;
 import jdk.test.whitebox.WhiteBox;
 import jdk.internal.misc.Unsafe;
@@ -50,19 +51,10 @@ public class TestVectorizationMismatchedAccess {
     private final static WhiteBox wb = WhiteBox.getWhiteBox();
 
     public static void main(String[] args) {
-        // Cross-product: +-AlignVector and +-UseCompactObjectHeaders
-        TestFramework.runWithFlags("--add-modules", "java.base", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED",
-                                   "-XX:-UseCompactObjectHeaders",
-                                   "-XX:-AlignVector");
-        TestFramework.runWithFlags("--add-modules", "java.base", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED",
-                                   "-XX:-UseCompactObjectHeaders",
-                                   "-XX:+AlignVector");
-        TestFramework.runWithFlags("--add-modules", "java.base", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED",
-                                   "-XX:+UseCompactObjectHeaders",
-                                   "-XX:-AlignVector");
-        TestFramework.runWithFlags("--add-modules", "java.base", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED",
-                                   "-XX:+UseCompactObjectHeaders",
-                                   "-XX:+AlignVector");
+        new TestFramework()
+                .addFlags("--add-modules", "java.base", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED")
+                .addScenarios(VectorAlignmentScenarios.scenarios())
+                .start();
     }
 
     static int size = 1024;

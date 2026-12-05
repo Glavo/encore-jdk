@@ -32,6 +32,7 @@
  * @run main LoadLibraryTest
  */
 
+import jdk.test.lib.Platform;
 import jdk.test.lib.process.ProcessTools;
 import jdk.test.lib.process.OutputAnalyzer;
 import jtreg.SkippedException;
@@ -129,7 +130,11 @@ public class LoadLibraryTest {
         OutputAnalyzer output = new OutputAnalyzer(pb.start());
         output.shouldHaveExitValue(0);
         output.shouldContain("Loaded library");
-        output.shouldContain("Found Java_LoadLibraryTest_00024LoadLibraryClass_nTest__ in library");
+        String symbol = "Java_LoadLibraryTest_00024LoadLibraryClass_nTest__";
+        if (Platform.isWindows() && Platform.isX86()) {
+            symbol = "_" + symbol + "@8";
+        }
+        output.shouldContain("Found " + symbol + " in library");
         if (output.getOutput().contains("Class LoadLibraryClass was unloaded")) {
             output.shouldContain("Unloaded library with handle");
         } else {

@@ -33,16 +33,16 @@
 package compiler.loopopts.superword;
 
 import compiler.lib.ir_framework.*;
+import compiler.vectorization.VectorAlignmentScenarios;
 
 public class TestUnorderedReductionPartialVectorization {
     static final int RANGE = 1024;
     static final int ITER  = 10;
 
     public static void main(String[] args) {
-        TestFramework.runWithFlags("-XX:-UseCompactObjectHeaders", "-XX:-AlignVector");
-        TestFramework.runWithFlags("-XX:-UseCompactObjectHeaders", "-XX:+AlignVector");
-        TestFramework.runWithFlags("-XX:+UseCompactObjectHeaders", "-XX:-AlignVector");
-        TestFramework.runWithFlags("-XX:+UseCompactObjectHeaders", "-XX:+AlignVector");
+        new TestFramework()
+                .addScenarios(VectorAlignmentScenarios.scenarios())
+                .start();
     }
 
     @Run(test = {"test1"})

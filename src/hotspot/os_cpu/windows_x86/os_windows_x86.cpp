@@ -293,19 +293,30 @@ bool os::win32::platform_print_native_stack(outputStream* st, const void* contex
   CONTEXT ctx;
   if (context != nullptr) {
     memcpy(&ctx, context, sizeof(ctx));
+#ifndef AMD64
+    if (!os::is_readable_pointer((address)ctx.Eip)) {
+      // A call to an invalid address can fault before the callee sets up its frame.
+      DWORD return_pc;
+      if (ReadProcessMemory(GetCurrentProcess(), (const void*)ctx.Esp,
+                            &return_pc, sizeof(return_pc), nullptr)) {
+        ctx.Eip = return_pc;
+        ctx.Esp += sizeof(return_pc);
+      }
+    }
+#endif
   } else {
     RtlCaptureContext(&ctx);
   }
 
   st->print_cr("Native frames: (J=compiled Java code, j=interpreted, Vv=VM code, C=native code)");
 
-  STACKFRAME stk;
+  STACKFRAME64 stk;
   memset(&stk, 0, sizeof(stk));
-  stk.AddrStack.Offset    = ctx.Rsp;
+  stk.AddrStack.Offset    = ctx.REG_SP;
   stk.AddrStack.Mode      = AddrModeFlat;
-  stk.AddrFrame.Offset    = ctx.Rbp;
+  stk.AddrFrame.Offset    = ctx.REG_FP;
   stk.AddrFrame.Mode      = AddrModeFlat;
-  stk.AddrPC.Offset       = ctx.Rip;
+  stk.AddrPC.Offset       = ctx.REG_PC;
   stk.AddrPC.Mode         = AddrModeFlat;
 
   // Ensure we consider dynamically loaded dll's
@@ -314,9 +325,7 @@ bool os::win32::platform_print_native_stack(outputStream* st, const void* contex
   int count = 0;
   address lastpc_internal = 0;
   while (count++ < StackPrintLimit) {
-    intptr_t* sp = (intptr_t*)stk.AddrStack.Offset;
-    intptr_t* fp = (intptr_t*)stk.AddrFrame.Offset; // NOT necessarily the same as ctx.Rbp!
-    address pc = (address)stk.AddrPC.Offset;
+    address pc = (address)(uintptr_t)stk.AddrPC.Offset;
 
     if (pc != nullptr) {
       if (count == 2 && lastpc_internal == pc) {
@@ -340,15 +349,22 @@ bool os::win32::platform_print_native_stack(outputStream* st, const void* contex
       lastpc_internal = pc;
     }
 
-    PVOID p = WindowsDbgHelp::symFunctionTableAccess64(GetCurrentProcess(), stk.AddrPC.Offset);
-    if (!p) {
-      // StackWalk64() can't handle this PC. Calling StackWalk64 again may cause crash.
+#ifdef AMD64
+    const DWORD machine_type = IMAGE_FILE_MACHINE_AMD64;
+    const bool can_walk = WindowsDbgHelp::symFunctionTableAccess64(GetCurrentProcess(), stk.AddrPC.Offset) != nullptr;
+#else
+    const DWORD machine_type = IMAGE_FILE_MACHINE_I386;
+    // IA-32 functions with frame pointers can be unwound without an FPO record.
+    const bool can_walk = WindowsDbgHelp::symGetModuleBase64(GetCurrentProcess(), stk.AddrPC.Offset) != 0;
+    const DWORD64 previous_sp = stk.AddrStack.Offset;
+#endif
+    if (!can_walk) {
       lastpc = lastpc_internal;
       break;
     }
 
     BOOL result = WindowsDbgHelp::stackWalk64(
-        IMAGE_FILE_MACHINE_AMD64,  // __in      DWORD MachineType,
+        machine_type,              // __in      DWORD MachineType,
         GetCurrentProcess(),       // __in      HANDLE hProcess,
         GetCurrentThread(),        // __in      HANDLE hThread,
         &stk,                      // __inout   LP STACKFRAME64 StackFrame,
@@ -357,6 +373,14 @@ bool os::win32::platform_print_native_stack(outputStream* st, const void* contex
     if (!result) {
       break;
     }
+#ifndef AMD64
+    // The first step may return the initial frame. Later steps must advance.
+    if (count > 1 && previous_sp == stk.AddrStack.Offset &&
+        pc == (address)(uintptr_t)stk.AddrPC.Offset) {
+      lastpc = pc;
+      break;
+    }
+#endif
   }
   if (count > StackPrintLimit) {
     st->print_cr("...<more frames>...");

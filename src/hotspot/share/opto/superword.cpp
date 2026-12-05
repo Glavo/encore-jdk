@@ -3066,20 +3066,29 @@ void VTransform::adjust_pre_loop_limit_to_align_main_loop_vectors() {
   Node* xbic = igvn().intcon(is_sub ? -con : con);
   TRACE_ALIGN_VECTOR_NODE(xbic);
 
+  // Alignment only depends on the low address bits. Both the base and an
+  // invariant summand can be a pointer left by MemPointer decomposition.
+  auto alignment_int = [&](Node* n) {
+    if (igvn().type(n)->isa_ptr()) {
+      n = new CastP2XNode(nullptr, n);
+      phase()->register_new_node(n, pre_ctrl);
+      TRACE_ALIGN_VECTOR_NODE(n);
+    }
+    if (igvn().type(n)->isa_long()) {
+      n = new ConvL2INode(n);
+      phase()->register_new_node(n, pre_ctrl);
+      TRACE_ALIGN_VECTOR_NODE(n);
+    }
+    assert(igvn().type(n)->isa_int() || igvn().type(n) == Type::TOP, "expected an integer alignment term");
+    return n;
+  };
+
   // 1.2: invar = SUM(invar_summands)
   //      We iteratively add / subtract all invar_summands, if there are any.
   p.for_each_invar_summand([&] (const MemPointerSummand& s) {
-    Node* invar_variable = s.variable();
+    Node* invar_variable = alignment_int(s.variable());
     jint  invar_scale    = s.scale().value();
     TRACE_ALIGN_VECTOR_NODE(invar_variable);
-    if (igvn().type(invar_variable)->isa_long()) {
-      // Computations are done % (vector width/element size) so it's
-      // safe to simply convert invar to an int and loose the upper 32
-      // bit half.
-      invar_variable = new ConvL2INode(invar_variable);
-      phase()->register_new_node(invar_variable, pre_ctrl);
-      TRACE_ALIGN_VECTOR_NODE(invar_variable);
-    }
     Node* invar_scale_con = igvn().intcon(invar_scale);
     TRACE_ALIGN_VECTOR_NODE(invar_scale_con);
     Node* invar_summand = new MulINode(invar_variable, invar_scale_con);
@@ -3098,28 +3107,8 @@ void VTransform::adjust_pre_loop_limit_to_align_main_loop_vectors() {
   bool is_base_native = p.mem_pointer().base().is_native();
   if (aw > ObjectAlignmentInBytes || is_base_native) {
     // For objects, the base is ObjectAlignmentInBytes aligned.
-    // For native memory, we simply have a long that was cast to
-    // a pointer via CastX2P, or if we parsed through the CastX2P
-    // we only have a long. There is no alignment guarantee, and
-    // we must always take the base into account for the calculation.
-    //
-    // Computations are done % (vector width/element size) so it's
-    // safe to simply convert invar to an int and loose the upper 32
-    // bit half. The base could be ptr, long or int. We cast all
-    // to int.
-    Node* xbase = base;
-    if (igvn().type(xbase)->isa_ptr()) {
-      // ptr -> int/long
-      xbase = new CastP2XNode(nullptr, xbase);
-      phase()->register_new_node(xbase, pre_ctrl);
-      TRACE_ALIGN_VECTOR_NODE(xbase);
-    }
-    if (igvn().type(xbase)->isa_long()) {
-      // long -> int
-      xbase  = new ConvL2INode(xbase);
-      phase()->register_new_node(xbase, pre_ctrl);
-      TRACE_ALIGN_VECTOR_NODE(xbase);
-    }
+    // Native bases have no alignment guarantee.
+    Node* xbase = alignment_int(base);
     if (is_sub) {
       xbic = new SubINode(xbic, xbase);
     } else {

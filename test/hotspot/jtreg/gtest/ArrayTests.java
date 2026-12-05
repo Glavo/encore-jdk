@@ -27,30 +27,43 @@
  */
 
 /* @test id=with-coops-with-ccp
+ * @requires vm.bits == "64"
  * @summary Run object array size tests with compressed oops and compressed class pointers
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.xml
- * @run main/native GTestWrapper --gtest_filter=arrayOop -XX:+UseCompressedClassPointers -XX:+UseCompressedOops
+ * @run main/native GTestWrapper --gtest_filter=arrayOopDesc.* -XX:+UseCompressedClassPointers -XX:+UseCompressedOops
  */
 /* @test id=with-coops-no-ccp
+ * @requires vm.bits == "64"
  * @summary Run object array size tests with compressed oops and compressed class pointers
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.xml
- * @run main/native GTestWrapper --gtest_filter=arrayOop -XX:-UseCompressedClassPointers -XX:+UseCompressedOops
+ * @run main/native GTestWrapper --gtest_filter=arrayOopDesc.* -XX:-UseCompressedClassPointers -XX:+UseCompressedOops
  */
 /* @test id=no-coops-with-ccp
+ * @requires vm.bits == "64"
  * @summary Run object array size tests with compressed oops and compressed class pointers
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.xml
- * @run main/native GTestWrapper --gtest_filter=arrayOop -XX:+UseCompressedClassPointers -XX:-UseCompressedOops
+ * @run main/native GTestWrapper --gtest_filter=arrayOopDesc.* -XX:+UseCompressedClassPointers -XX:-UseCompressedOops
  */
 /* @test id=no-coops-no-ccp
+ * @requires vm.bits == "64"
  * @summary Run object array size tests with compressed oops and compressed class pointers
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.xml
- * @run main/native GTestWrapper --gtest_filter=arrayOop -XX:-UseCompressedClassPointers -XX:-UseCompressedOops
+ * @run main/native GTestWrapper --gtest_filter=arrayOopDesc.* -XX:-UseCompressedClassPointers -XX:-UseCompressedOops
+ */
+
+/* @test id=32bit
+ * @requires vm.bits == "32"
+ * @summary Run array size tests with the 32-bit object layout
+ * @library /test/lib
+ * @modules java.base/jdk.internal.misc
+ *          java.xml
+ * @run main/native GTestWrapper --gtest_filter=arrayOopDesc.*
  */

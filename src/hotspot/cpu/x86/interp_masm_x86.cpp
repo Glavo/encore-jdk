@@ -1265,8 +1265,7 @@ void InterpreterMacroAssembler::lock_object(Register lock_reg) {
       const Register thread = r15_thread;
       lightweight_lock(lock_reg, obj_reg, swap_reg, thread, tmp_reg, slow_case);
 #else
-      // Lacking registers and thread on x86_32. Always take slow path.
-      jmp(slow_case);
+      lightweight_lock_slow(lock_reg, slow_case);
 #endif
     } else if (LockingMode == LM_LEGACY) {
       if (DiagnoseSyncOnValueBasedClasses != 0) {

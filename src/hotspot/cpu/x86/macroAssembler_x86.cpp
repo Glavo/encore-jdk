@@ -10919,6 +10919,18 @@ void MacroAssembler::lightweight_lock(Register basic_lock, Register obj, Registe
   movl(Address(thread, JavaThread::lock_stack_top_offset()), top);
 }
 
+#ifndef _LP64
+// IA-32 lacks the registers for the fast path in interpreter, C1 and JNI frames.
+void MacroAssembler::lightweight_lock_slow(Register basic_lock, Label& slow) {
+  if (UseObjectMonitorTable) {
+    // The runtime checks this slot before looking up the object's monitor.
+    assert(in_bytes(BasicObjectLock::lock_offset()) == 0, "BasicLock must be first");
+    movptr(Address(basic_lock, BasicLock::object_monitor_cache_offset_in_bytes()), 0);
+  }
+  jmp(slow);
+}
+#endif
+
 // Implements lightweight-unlocking.
 //
 // obj: the object to be unlocked

@@ -27,6 +27,7 @@
  * @summary when loop strip is enabled, LoopStripMiningIterShortLoop should be not null
  * @requires vm.flagless
  * @requires vm.flavor == "server"
+ * @requires vm.gc.G1
  * @library /test/lib /
  * @run driver CheckLoopStripMiningIterShortLoop
  */

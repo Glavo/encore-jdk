@@ -25,6 +25,7 @@
 package compiler.c2;
 
 import compiler.lib.ir_framework.*;
+import compiler.vectorization.VectorAlignmentScenarios;
 import jdk.internal.misc.Unsafe;
 
 /*
@@ -43,19 +44,10 @@ public class TestCastX2NotProcessedIGVN {
 
 
     public static void main(String[] args) {
-        // Cross-product: +-AlignVector and +-UseCompactObjectHeaders
-        TestFramework.runWithFlags("--add-modules", "java.base", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED",
-                                   "-XX:-UseCompactObjectHeaders",
-                                   "-XX:-AlignVector");
-        TestFramework.runWithFlags("--add-modules", "java.base", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED",
-                                   "-XX:-UseCompactObjectHeaders",
-                                   "-XX:+AlignVector");
-        TestFramework.runWithFlags("--add-modules", "java.base", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED",
-                                   "-XX:+UseCompactObjectHeaders",
-                                   "-XX:-AlignVector");
-        TestFramework.runWithFlags("--add-modules", "java.base", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED",
-                                   "-XX:+UseCompactObjectHeaders",
-                                   "-XX:+AlignVector");
+        new TestFramework()
+                .addFlags("--add-modules", "java.base", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED")
+                .addScenarios(VectorAlignmentScenarios.scenarios())
+                .start();
     }
 
     @Test

@@ -65,6 +65,8 @@ public class TestSetupAOT {
     private static final Logger LOGGER = Logger.getLogger("Hello");
 
     public static void main(String[] args) throws Throwable {
+        // The tool output checks below expect English diagnostics.
+        Locale.setDefault(Locale.US);
         runJDKTools(args);
         invokedynamicTests(args);
         LOGGER.log(Level.FINE, "Done");

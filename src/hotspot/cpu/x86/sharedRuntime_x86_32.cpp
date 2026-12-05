@@ -110,6 +110,14 @@ class RegisterSaver {
                                      int* total_frame_words, bool verify_fpu = true, bool save_vectors = false);
   static void restore_live_registers(MacroAssembler* masm, bool restore_vectors = false);
 
+  static int vector_save_bytes() {
+    int bytes = XMMRegister::number_of_registers * 16;
+    if (UseAVX > 2) {
+      bytes += XMMRegister::number_of_registers * 32 + KRegister::number_of_registers * 8;
+    }
+    return bytes;
+  }
+
   static int rax_offset() { return rax_off; }
   static int rbx_offset() { return rbx_off; }
 
@@ -141,14 +149,7 @@ OopMap* RegisterSaver::save_live_registers(MacroAssembler* masm, int additional_
   if (save_vectors) {
     assert(UseAVX > 0, "Vectors larger than 16 byte long are supported only with AVX");
     assert(MaxVectorSize <= 64, "Only up to 64 byte long vectors are supported");
-    // Save upper half of YMM registers
-    int vect_bytes = ymm_bytes;
-    if (UseAVX > 2) {
-      // Save upper half of ZMM registers as well
-      vect_bytes += zmm_bytes;
-      additional_frame_words += opmask_state_bytes / wordSize;
-    }
-    additional_frame_words += vect_bytes / wordSize;
+    additional_frame_words += vector_save_bytes() / wordSize;
   }
 #else
   assert(!save_vectors, "vectors are generated only by C2");
@@ -285,6 +286,15 @@ OopMap* RegisterSaver::save_live_registers(MacroAssembler* masm, int additional_
     XMMRegister xmm_name = as_XMMRegister(n);
     map->set_callee_saved(STACK_OFFSET(off), xmm_name->as_VMReg());
     map->set_callee_saved(STACK_OFFSET(off+1), NEXTREG(xmm_name));
+    if (save_vectors) {
+      // The upper lanes are pushed below the fixed register save area.
+      int ymm_off = (n * 16 - ymm_bytes) / wordSize;
+      map->set_callee_saved(STACK_OFFSET(ymm_off), xmm_name->as_VMReg()->next(4));
+      if (UseAVX > 2) {
+        int zmm_off = (n * 32 - ymm_bytes - zmm_bytes) / wordSize;
+        map->set_callee_saved(STACK_OFFSET(zmm_off), xmm_name->as_VMReg()->next(8));
+      }
+    }
     off += delta;
   }
 #undef NEXTREG
@@ -298,19 +308,14 @@ void RegisterSaver::restore_live_registers(MacroAssembler* masm, bool restore_ve
   int additional_frame_bytes = 0;
   int num_xmm_regs = XMMRegister::number_of_registers;
   int ymm_bytes = num_xmm_regs * 16;
-  int zmm_bytes = num_xmm_regs * 32;
   // Recover XMM & FPU state
 #ifdef COMPILER2
   if (restore_vectors) {
     assert(UseAVX > 0, "Vectors larger than 16 byte long are supported only with AVX");
     assert(MaxVectorSize <= 64, "Only up to 64 byte long vectors are supported");
-    // Save upper half of YMM registers
-    additional_frame_bytes = ymm_bytes;
+    additional_frame_bytes = vector_save_bytes();
     if (UseAVX > 2) {
-      // Save upper half of ZMM registers as well
-      additional_frame_bytes += zmm_bytes;
       opmask_state_bytes = KRegister::number_of_registers * 8;
-      additional_frame_bytes += opmask_state_bytes;
     }
   }
 #else
@@ -1646,8 +1651,7 @@ nmethod* SharedRuntime::generate_native_wrapper(MacroAssembler* masm,
       __ jcc(Assembler::notEqual, slow_path_lock);
     } else {
       assert(LockingMode == LM_LIGHTWEIGHT, "must be");
-      // Lacking registers and thread on x86_32. Always take slow path.
-      __ jmp(slow_path_lock);
+      __ lightweight_lock_slow(lock_reg, slow_path_lock);
     }
     __ bind(count_mon);
     __ inc_held_monitor_count();
@@ -2029,13 +2033,14 @@ void SharedRuntime::generate_deopt_blob() {
   // setup code generation tools
   // note: the buffer code size must account for StackShadowPages=50
   const char* name = SharedRuntime::stub_name(SharedStubId::deopt_id);
-  CodeBuffer   buffer(name, 1536, 1024);
+  CodeBuffer   buffer(name, 3072, 1024);
   MacroAssembler* masm = new MacroAssembler(&buffer);
   int frame_size_in_words;
   OopMap* map = nullptr;
   // Account for the extra args we place on the stack
   // by the time we call fetch_unroll_info
   const int additional_words = 2; // deopt kind, thread
+  const bool save_vectors = COMPILER2_PRESENT(UseAVX > 0 && MaxVectorSize > 16) NOT_COMPILER2(false);
 
   OopMapSet *oop_maps = new OopMapSet();
 
@@ -2075,7 +2080,7 @@ void SharedRuntime::generate_deopt_blob() {
 
   // Save everything in sight.
 
-  map = RegisterSaver::save_live_registers(masm, additional_words, &frame_size_in_words, false);
+  map = RegisterSaver::save_live_registers(masm, additional_words, &frame_size_in_words, false, save_vectors);
   // Normal deoptimization
   __ push(Deoptimization::Unpack_deopt);
   __ jmp(cont);
@@ -2086,7 +2091,7 @@ void SharedRuntime::generate_deopt_blob() {
   // return address is the pc describes what bci to do re-execute at
 
   // No need to update map as each call to save_live_registers will produce identical oopmap
-  (void) RegisterSaver::save_live_registers(masm, additional_words, &frame_size_in_words, false);
+  (void) RegisterSaver::save_live_registers(masm, additional_words, &frame_size_in_words, false, save_vectors);
 
   __ push(Deoptimization::Unpack_reexecute);
   __ jmp(cont);
@@ -2122,7 +2127,7 @@ void SharedRuntime::generate_deopt_blob() {
   // Save everything in sight.
 
   // No need to update map as each call to save_live_registers will produce identical oopmap
-  (void) RegisterSaver::save_live_registers(masm, additional_words, &frame_size_in_words, false);
+  (void) RegisterSaver::save_live_registers(masm, additional_words, &frame_size_in_words, false, save_vectors);
 
   // Now it is safe to overwrite any register
 
@@ -2176,6 +2181,11 @@ void SharedRuntime::generate_deopt_blob() {
 
   __ get_thread(rcx);
   __ reset_last_Java_frame(rcx, false);
+
+  // fetch_unroll_info has consumed the vector lanes. Expose the fixed result slots.
+  if (save_vectors) {
+    __ addptr(rsp, RegisterSaver::vector_save_bytes());
+  }
 
   // Load UnrollBlock into EDI
   __ mov(rdi, rax);

@@ -521,70 +521,36 @@ class StubGenerator: public StubCodeGenerator {
   }
 
   //---------------------------------------------------------------------------
-  // Wrapper for slow-case handling of double-to-integer conversion
-  // d2i or f2i fast case failed either because it is nan or because
-  // of under/overflow.
-  // Input:  FPU TOS: float value
-  // Output: rax, (rdx): integer (long) result
-
-  address generate_d2i_wrapper(BasicType t, address fcn) {
-    StubGenStubId stub_id = StubGenStubId::d2i_wrapper_id;
-    StubCodeMark mark(this, stub_id);
+  // If a float/double conversion produced the minimum integer, consume the
+  // original x87 operand and fix up NaN and positive overflow. C2 can keep
+  // other live values in any of the vector registers across this call.
+  address generate_d2i_wrapper(BasicType t) {
+    assert(t == T_INT || t == T_LONG, "unexpected result type");
+    const bool is_long = t == T_LONG;
+    StubCodeMark mark(this, is_long ? StubGenStubId::d2l_wrapper_id : StubGenStubId::d2i_wrapper_id);
     address start = __ pc();
+    Label done;
 
-  // Capture info about frame layout
-  enum layout { FPUState_off         = 0,
-                rbp_off              = FPUStateSizeInWords,
-                rdi_off,
-                rsi_off,
-                rcx_off,
-                rbx_off,
-                saved_argument_off,
-                saved_argument_off2, // 2nd half of double
-                framesize
-  };
+    __ ftst();
+    __ fnstsw_ax();
+    __ fpop();
+    __ sahf();
 
-  assert(FPUStateSizeInWords == 27, "update stack layout");
+    __ movl(rax, 0);
+    if (is_long) {
+      __ movl(rdx, 0);
+    }
+    __ jccb(Assembler::parity, done); // NaN -> 0
+    __ movl(is_long ? rdx : rax, min_jint);
+    __ jccb(Assembler::below, done);  // negative -> MIN_VALUE
+    // MAX_VALUE is the one's complement of MIN_VALUE in both widths.
+    __ notl(rax);
+    if (is_long) {
+      __ notl(rdx);
+    }
 
-    // Save outgoing argument to stack across push_FPU_state()
-    __ subptr(rsp, wordSize * 2);
-    __ fstp_d(Address(rsp, 0));
-
-    // Save CPU & FPU state
-    __ push(rbx);
-    __ push(rcx);
-    __ push(rsi);
-    __ push(rdi);
-    __ push(rbp);
-    __ push_FPU_state();
-
-    // push_FPU_state() resets the FP top of stack
-    // Load original double into FP top of stack
-    __ fld_d(Address(rsp, saved_argument_off * wordSize));
-    // Store double into stack as outgoing argument
-    __ subptr(rsp, wordSize*2);
-    __ fst_d(Address(rsp, 0));
-
-    // Prepare FPU for doing math in C-land
-    __ empty_FPU_stack();
-    // Call the C code to massage the double.  Result in EAX
-    if (t == T_INT)
-      { BLOCK_COMMENT("SharedRuntime::d2i"); }
-    else if (t == T_LONG)
-      { BLOCK_COMMENT("SharedRuntime::d2l"); }
-    __ call_VM_leaf( fcn, 2 );
-
-    // Restore CPU & FPU state
-    __ pop_FPU_state();
-    __ pop(rbp);
-    __ pop(rdi);
-    __ pop(rsi);
-    __ pop(rcx);
-    __ pop(rbx);
-    __ addptr(rsp, wordSize * 2);
-
+    __ bind(done);
     __ ret(0);
-
     return start;
   }
   //---------------------------------------------------------------------------------------------------
@@ -4159,8 +4125,8 @@ class StubGenerator: public StubCodeGenerator {
 
     StubRoutines::x86::_verify_mxcsr_entry         = generate_verify_mxcsr();
     StubRoutines::x86::_verify_fpu_cntrl_wrd_entry = generate_verify_fpu_cntrl_wrd();
-    StubRoutines::x86::_d2i_wrapper                = generate_d2i_wrapper(T_INT,  CAST_FROM_FN_PTR(address, SharedRuntime::d2i));
-    StubRoutines::x86::_d2l_wrapper                = generate_d2i_wrapper(T_LONG, CAST_FROM_FN_PTR(address, SharedRuntime::d2l));
+    StubRoutines::x86::_d2i_wrapper                = generate_d2i_wrapper(T_INT);
+    StubRoutines::x86::_d2l_wrapper                = generate_d2i_wrapper(T_LONG);
 
     if (UseCRC32Intrinsics) {
       // set table address before stub generation which use it

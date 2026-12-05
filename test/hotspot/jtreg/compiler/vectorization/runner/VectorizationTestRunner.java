@@ -69,12 +69,14 @@ public class VectorizationTestRunner {
         // expected C2 IR node.
         TestFramework irTest = new TestFramework(klass);
         irTest.addFlags(testVMFlags(args));
+        configureTestVM(irTest);
         irTest.start();
     }
 
-    // Override this to add extra flags.
+    protected void configureTestVM(TestFramework framework) { }
+
     protected String[] testVMFlags(String[] args) {
-        return new String[0]; // by default no extra flags
+        return new String[0];
     }
 
     private void verifyTestMethod(Method method) {

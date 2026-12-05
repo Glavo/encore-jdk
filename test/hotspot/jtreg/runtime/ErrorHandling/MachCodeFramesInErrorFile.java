@@ -38,6 +38,7 @@
 import java.io.File;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -133,7 +134,8 @@ public class MachCodeFramesInErrorFile {
         if (!Files.exists(hsErrPath)) {
             throw new RuntimeException("hs_err_pid file missing at " + hsErrPath + ".\n");
         }
-        String hsErr = Files.readString(hsErrPath);
+        // The markers are ASCII, but the report may also contain native-encoded text.
+        String hsErr = Files.readString(hsErrPath, StandardCharsets.ISO_8859_1);
         if (System.getenv("DEBUG") != null) {
             System.err.println(hsErr);
         }

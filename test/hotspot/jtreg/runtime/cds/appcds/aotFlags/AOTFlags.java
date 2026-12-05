@@ -28,9 +28,10 @@
  * @requires vm.cds
  * @requires vm.flagless
  * @library /test/lib /test/hotspot/jtreg/runtime/cds/appcds/test-classes
- * @build Hello
+ * @build Hello jdk.test.whitebox.WhiteBox
+ * @run driver jdk.test.lib.helpers.ClassFileInstaller jdk.test.whitebox.WhiteBox
  * @run driver jdk.test.lib.helpers.ClassFileInstaller -jar hello.jar Hello
- * @run driver AOTFlags
+ * @run main/othervm -Xbootclasspath/a:. -XX:+UnlockDiagnosticVMOptions -XX:+WhiteBoxAPI AOTFlags
  */
 
 import java.io.File;
@@ -38,6 +39,7 @@ import jdk.test.lib.cds.CDSTestUtils;
 import jdk.test.lib.helpers.ClassFileInstaller;
 import jdk.test.lib.process.OutputAnalyzer;
 import jdk.test.lib.process.ProcessTools;
+import jdk.test.whitebox.WhiteBox;
 
 public class AOTFlags {
     static String appJar = ClassFileInstaller.getJarPath("hello.jar");
@@ -84,7 +86,11 @@ public class AOTFlags {
             "-Xlog:aot",
             "-cp", appJar, helloClass);
         out = CDSTestUtils.executeAndLog(pb, "prod");
-        out.shouldContain("Using AOT-linked classes: true (static archive: has aot-linked classes)");
+        if (WhiteBox.getWhiteBox().canWriteJavaHeapArchive()) {
+            out.shouldContain("Using AOT-linked classes: true (static archive: has aot-linked classes)");
+        } else {
+            out.shouldContain("Using AOT-linked classes: false (static archive: no aot-linked classes)");
+        }
         out.shouldContain("Opened AOT cache hello.aot.");
         out.shouldContain("Hello World");
         out.shouldHaveExitValue(0);

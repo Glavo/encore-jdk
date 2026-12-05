@@ -261,11 +261,11 @@ static void runUnitTestsInner(int argc, char** argv) {
 #endif // __APPLE__
 
 #else  // _WIN32
-  const char* java_home_var = "_ALT_JAVA_HOME_DIR";
-  size_t len = strlen(java_home) + strlen(java_home_var) + 2;
-  char * envString = new char[len];
-  sprintf_s(envString, len, "%s=%s", java_home_var, java_home);
-  _putenv(envString);
+  // The test JVM uses JAVA_HOME for its VM path and _ALT_JAVA_HOME_DIR for its libraries.
+  if (_putenv_s("JAVA_HOME", java_home) != 0 || _putenv_s("_ALT_JAVA_HOME_DIR", java_home) != 0) {
+    fprintf(stderr, "ERROR: Cannot set the test JDK home to %s\n", java_home);
+    os::exit(1);
+  }
 #endif // _WIN32
   argv = remove_test_runner_arguments(&argc, argv);
 

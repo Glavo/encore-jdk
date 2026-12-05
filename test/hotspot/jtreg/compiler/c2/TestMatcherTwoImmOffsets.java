@@ -27,6 +27,7 @@
  * @summary Test that the matcher does not create dead nodes when matching
  *          address expressions with two immediate offsets.
  * @requires os.maxMemory > 4G
+ * @requires vm.bits == "64"
  *
  * @run main/othervm -Xmx4g -Xbatch -XX:-TieredCompilation
  *      -XX:CompileOnly=compiler.c2.TestMatcherTwoImmOffsets::test

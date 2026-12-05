@@ -62,8 +62,7 @@ int C1_MacroAssembler::lock_object(Register hdr, Register obj, Register disp_hdr
 #else
     // Implicit null check.
     movptr(hdr, Address(obj, oopDesc::mark_offset_in_bytes()));
-    // Lacking registers and thread on x86_32. Always take slow path.
-    jmp(slow_case);
+    lightweight_lock_slow(disp_hdr, slow_case);
 #endif
   } else  if (LockingMode == LM_LEGACY) {
     Label done;

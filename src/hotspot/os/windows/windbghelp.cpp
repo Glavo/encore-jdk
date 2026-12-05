@@ -220,7 +220,8 @@ BOOL WindowsDbgHelp::stackWalk64(DWORD MachineType,
                                  LPSTACKFRAME64 StackFrame,
                                  PVOID ContextRecord) {
   WindowsDbgHelpEntry entry_guard;
-  if (g_pfn_StackWalk64 != nullptr) {
+  if (g_pfn_StackWalk64 != nullptr && g_pfn_SymFunctionTableAccess64 != nullptr &&
+      g_pfn_SymGetModuleBase64 != nullptr) {
     return g_pfn_StackWalk64(MachineType, hProcess, hThread, StackFrame,
                              ContextRecord,
                              nullptr, // ReadMemoryRoutine

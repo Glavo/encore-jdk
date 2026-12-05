@@ -110,17 +110,24 @@ public class TidyChecker implements FileChecker, AutoCloseable {
     @Override
     public void checkFiles(List<Path> sb) {
         files += sb.size();
+        List<String> options = List.of(TIDY.toString(), "-q", "-e", "--gnu-emacs", "true");
+        boolean windows = File.separatorChar == '\\';
+        // Allow two quotes and a separator per argument, plus the terminating NUL.
+        int baseLength = 1 + options.stream().mapToInt(s -> s.length() + 3).sum();
         try {
-            for (int i = 0; i < sb.size(); i += 1024) {
-                List<String> command = new ArrayList<>();
-                command.add(TIDY.toString());
-                command.add("-q");
-                command.add("-e");
-                command.add("--gnu-emacs");
-                command.add("true");
-                List<Path> sublist = sb.subList(i, Math.min(i + 1024, sb.size()));
-                for (Path p : sublist) {
-                    command.add(p.toString());
+            for (int i = 0; i < sb.size();) {
+                List<String> command = new ArrayList<>(options);
+                int length = baseLength;
+                int end = Math.min(i + 1024, sb.size());
+                while (i < end) {
+                    String path = sb.get(i).toString();
+                    int nextLength = length + path.length() + 3;
+                    if (windows && nextLength > 32767 && command.size() > options.size()) {
+                        break;
+                    }
+                    command.add(path);
+                    length = nextLength;
+                    i++;
                 }
                 Process p = new ProcessBuilder()
                         .command(command)
@@ -135,7 +142,7 @@ public class TidyChecker implements FileChecker, AutoCloseable {
                 }
             }
         } catch (IOException e) {
-            throw new RuntimeException();
+            throw new RuntimeException("Could not execute " + TIDY, e);
         }
     }
 

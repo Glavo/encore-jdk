@@ -2258,6 +2258,9 @@ public:
   void check_stack_alignment(Register sp, const char* msg, unsigned bias = 0, Register tmp = noreg);
 
   void lightweight_lock(Register basic_lock, Register obj, Register reg_rax, Register thread, Register tmp, Label& slow);
+#ifndef _LP64
+  void lightweight_lock_slow(Register basic_lock, Label& slow);
+#endif
   void lightweight_unlock(Register obj, Register reg_rax, Register thread, Register tmp, Label& slow);
 
 #ifdef _LP64

@@ -84,7 +84,7 @@ public class JcstressRunner {
             System.err.print("cout/cerr(");
             System.err.print(out.toString());
             System.err.println(")[");
-            Files.lines(out).forEach(System.err::println);
+            Files.copy(out, System.err);
             System.err.println("]cout/cerr");
             throw new Error(message);
         }

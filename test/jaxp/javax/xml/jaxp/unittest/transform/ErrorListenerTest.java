@@ -52,7 +52,7 @@ import org.xml.sax.InputSource;
  * @test
  * @bug 8157830 8228854 8343001
  * @library /javax/xml/jaxp/libs /javax/xml/jaxp/unittest
- * @run testng/othervm -Djdk.xml.enableExtensionFunctions=true transform.ErrorListenerTest
+ * @run testng/othervm -Duser.language=en -Djdk.xml.enableExtensionFunctions=true transform.ErrorListenerTest
  * @summary Verifies that ErrorListeners are handled properly
  */
 public class ErrorListenerTest {

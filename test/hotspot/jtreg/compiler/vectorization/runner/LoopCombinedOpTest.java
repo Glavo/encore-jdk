@@ -37,42 +37,21 @@
  * @run main/othervm -Xbootclasspath/a:.
  *                   -XX:+UnlockDiagnosticVMOptions
  *                   -XX:+WhiteBoxAPI
- *                   compiler.vectorization.runner.LoopCombinedOpTest nCOH_nAV
- *
- * @run main/othervm -Xbootclasspath/a:.
- *                   -XX:+UnlockDiagnosticVMOptions
- *                   -XX:+WhiteBoxAPI
- *                   compiler.vectorization.runner.LoopCombinedOpTest nCOH_yAV
- *
- * @run main/othervm -Xbootclasspath/a:.
- *                   -XX:+UnlockDiagnosticVMOptions
- *                   -XX:+WhiteBoxAPI
- *                   compiler.vectorization.runner.LoopCombinedOpTest yCOH_nAV
- *
- * @run main/othervm -Xbootclasspath/a:.
- *                   -XX:+UnlockDiagnosticVMOptions
- *                   -XX:+WhiteBoxAPI
- *                   compiler.vectorization.runner.LoopCombinedOpTest yCOH_yAV
+ *                   compiler.vectorization.runner.LoopCombinedOpTest
  */
 
 package compiler.vectorization.runner;
 
 import compiler.lib.ir_framework.*;
+import compiler.vectorization.VectorAlignmentScenarios;
 
 import java.util.Random;
 
 public class LoopCombinedOpTest extends VectorizationTestRunner {
 
-    // We must pass the flags directly to the test-VM, and not the driver vm in the @run above.
     @Override
-    protected String[] testVMFlags(String[] args) {
-        return switch (args[0]) {
-            case "nCOH_nAV" -> new String[]{"-XX:-UseCompactObjectHeaders", "-XX:-AlignVector"};
-            case "nCOH_yAV" -> new String[]{"-XX:-UseCompactObjectHeaders", "-XX:+AlignVector"};
-            case "yCOH_nAV" -> new String[]{"-XX:+UseCompactObjectHeaders", "-XX:-AlignVector"};
-            case "yCOH_yAV" -> new String[]{"-XX:+UseCompactObjectHeaders", "-XX:+AlignVector"};
-            default -> { throw new RuntimeException("Test argument not recognized: " + args[0]); }
-        };
+    protected void configureTestVM(TestFramework framework) {
+        framework.addScenarios(VectorAlignmentScenarios.scenarios());
     }
 
     private static final int SIZE = 543;
@@ -207,7 +186,14 @@ public class LoopCombinedOpTest extends VectorizationTestRunner {
 
     @Test
     @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse2", "true", "rvv", "true"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = { "UseCompactObjectHeaders", "false", "AlignVector", "false"},
+        counts = {IRNode.STORE_VECTOR, ">0",
+                  IRNode.LOAD_VECTOR_S, "> 0",
+                  IRNode.LOAD_VECTOR_I, "> 0"})
+    @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse2", "true", "rvv", "true"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
         counts = {IRNode.STORE_VECTOR, ">0",
                   IRNode.LOAD_VECTOR_S, "> 0",
                   IRNode.LOAD_VECTOR_I, "> 0"})
@@ -240,7 +226,14 @@ public class LoopCombinedOpTest extends VectorizationTestRunner {
 
     @Test
     @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse2", "true", "rvv", "true"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = { "UseCompactObjectHeaders", "false", "AlignVector", "false"},
+        counts = {IRNode.STORE_VECTOR, ">0",
+                  IRNode.LOAD_VECTOR_I, IRNode.VECTOR_SIZE_ANY, "> 0",
+                  IRNode.LOAD_VECTOR_L,                         "> 0"})
+    @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse2", "true", "rvv", "true"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
         counts = {IRNode.STORE_VECTOR, ">0",
                   IRNode.LOAD_VECTOR_I, IRNode.VECTOR_SIZE_ANY, "> 0",
                   IRNode.LOAD_VECTOR_L,                         "> 0"})
@@ -290,7 +283,14 @@ public class LoopCombinedOpTest extends VectorizationTestRunner {
 
     @Test
     @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse2", "true", "rvv", "true"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = { "UseCompactObjectHeaders", "false", "AlignVector", "false"},
+        counts = {IRNode.STORE_VECTOR, ">0",
+                  IRNode.LOAD_VECTOR_S, "> 0",
+                  IRNode.LOAD_VECTOR_I, "> 0"})
+    @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse2", "true", "rvv", "true"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
         counts = {IRNode.STORE_VECTOR, ">0",
                   IRNode.LOAD_VECTOR_S, "> 0",
                   IRNode.LOAD_VECTOR_I, "> 0"})
@@ -323,7 +323,14 @@ public class LoopCombinedOpTest extends VectorizationTestRunner {
 
     @Test
     @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse4.1", "true", "rvv", "true"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = { "UseCompactObjectHeaders", "false", "AlignVector", "false"},
+        counts = {IRNode.STORE_VECTOR, ">0",
+                  IRNode.LOAD_VECTOR_S, "> 0",
+                  IRNode.LOAD_VECTOR_I, "> 0"})
+    @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse4.1", "true", "rvv", "true"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
         counts = {IRNode.STORE_VECTOR, ">0",
                   IRNode.LOAD_VECTOR_S, "> 0",
                   IRNode.LOAD_VECTOR_I, "> 0"})
@@ -356,7 +363,14 @@ public class LoopCombinedOpTest extends VectorizationTestRunner {
 
     @Test
     @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse4.1", "true", "rvv", "true"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = { "UseCompactObjectHeaders", "false", "AlignVector", "false"},
+        counts = {IRNode.STORE_VECTOR, ">0",
+                  IRNode.LOAD_VECTOR_S, "> 0",
+                  IRNode.LOAD_VECTOR_I, "> 0"})
+    @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse4.1", "true", "rvv", "true"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
         counts = {IRNode.STORE_VECTOR, ">0",
                   IRNode.LOAD_VECTOR_S, "> 0",
                   IRNode.LOAD_VECTOR_I, "> 0"})
@@ -373,7 +387,14 @@ public class LoopCombinedOpTest extends VectorizationTestRunner {
 
     @Test
     @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse3", "true", "rvv", "true"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = { "UseCompactObjectHeaders", "false", "AlignVector", "false"},
+        counts = {IRNode.STORE_VECTOR, ">0",
+                  IRNode.LOAD_VECTOR_S, "> 0",
+                  IRNode.LOAD_VECTOR_I, "> 0"})
+    @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse3", "true", "rvv", "true"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
         counts = {IRNode.STORE_VECTOR, ">0",
                   IRNode.LOAD_VECTOR_S, "> 0",
                   IRNode.LOAD_VECTOR_I, "> 0"})
@@ -447,7 +468,12 @@ public class LoopCombinedOpTest extends VectorizationTestRunner {
 
     @Test
     @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse4.1", "true", "rvv", "true"},
+        applyIfPlatform = {"64-bit", "true"},
         applyIfOr = { "UseCompactObjectHeaders", "false", "AlignVector", "false"},
+        counts = {IRNode.STORE_VECTOR, ">0"})
+    @IR(applyIfCPUFeatureOr = {"asimd", "true", "sse4.1", "true", "rvv", "true"},
+        applyIfPlatform = {"32-bit", "true"},
+        applyIf = {"AlignVector", "false"},
         counts = {IRNode.STORE_VECTOR, ">0"})
     public int[] manuallyUnrolledStride2() {
         int[] res = new int[SIZE];

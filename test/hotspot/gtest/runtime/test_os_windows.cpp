@@ -25,9 +25,11 @@
 #ifdef _WINDOWS
 
 #include "logging/log.hpp"
+#include "memory/resourceArea.hpp"
 #include "runtime/flags/flagSetting.hpp"
 #include "runtime/globals_extension.hpp"
 #include "runtime/os.hpp"
+#include "utilities/population_count.hpp"
 #include "concurrentTestRunner.inline.hpp"
 #include "unittest.hpp"
 
@@ -711,13 +713,40 @@ TEST_VM(os_windows, processor_count) {
 
   int active_processors = os::active_processor_count();
   EXPECT_GT(active_processors, 0) << "Expected at least 1 active processor";
+  if (ActiveProcessorCount > 0) {
+    EXPECT_EQ(active_processors, ActiveProcessorCount);
+    return;
+  }
+  EXPECT_LE(active_processors, processors);
 
   bool schedules_all_processor_groups = os::win32::is_windows_11_or_greater() || os::win32::is_windows_server_2022_or_greater();
   if (schedules_all_processor_groups && UseAllWindowsProcessorGroups) {
-    EXPECT_EQ(active_processors, processors) << "Expected all processors to be active";
-  } else {
-    // active_processors should be at most the number of processors in 1 Windows processor group.
-    EXPECT_LE(active_processors, processors) << "Expected active processors to not exceed available processors";
+    ResourceMark rm;
+    USHORT groups = GetActiveProcessorGroupCount();
+    BOOL in_job;
+    ASSERT_TRUE(IsProcessInJob(GetCurrentProcess(), nullptr, &in_job));
+    if (in_job) {
+      // All groups are eligible, subject to the job's affinity mask in each group.
+      GROUP_AFFINITY* affinities = NEW_RESOURCE_ARRAY(GROUP_AFFINITY, groups);
+      DWORD bytes;
+      ASSERT_TRUE(QueryInformationJobObject(nullptr, JobObjectGroupInformationEx, affinities,
+                                           groups * sizeof(GROUP_AFFINITY), &bytes));
+      int allowed = 0;
+      for (size_t i = 0; i < bytes / sizeof(GROUP_AFFINITY); i++) {
+        allowed += population_count(affinities[i].Mask);
+      }
+      EXPECT_EQ(active_processors, allowed);
+    } else {
+      USHORT* group_ids = NEW_RESOURCE_ARRAY(USHORT, groups);
+      ASSERT_TRUE(GetProcessGroupAffinity(GetCurrentProcess(), &groups, group_ids));
+      if (groups == 1) {
+        DWORD_PTR process_mask, system_mask;
+        ASSERT_TRUE(GetProcessAffinityMask(GetCurrentProcess(), &process_mask, &system_mask));
+        EXPECT_EQ(active_processors, population_count(process_mask));
+      } else {
+        EXPECT_EQ(active_processors, processors);
+      }
+    }
   }
 }
 

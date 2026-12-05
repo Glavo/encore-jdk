@@ -22,12 +22,20 @@
  */
 
 /*
- * @test
+ * @test id=default
  * @bug 8064703 8347006
  * @summary Deoptimization between array allocation and arraycopy may result in non initialized array
  *
  * @run main/othervm -XX:-BackgroundCompilation -XX:-UseOnStackReplacement -XX:TypeProfileLevel=020
  *                   compiler.arraycopy.TestArrayCopyNoInit
+ */
+
+/*
+ * @test id=compact-headers
+ * @requires vm.bits == "64"
+ * @bug 8064703 8347006
+ * @summary Deoptimization between array allocation and arraycopy may result in non initialized array
+ *
  * @run main/othervm -XX:-BackgroundCompilation -XX:-UseOnStackReplacement -XX:TypeProfileLevel=020
  *                   -XX:+UseCompactObjectHeaders -XX:-UseTLAB
  *                   compiler.arraycopy.TestArrayCopyNoInit

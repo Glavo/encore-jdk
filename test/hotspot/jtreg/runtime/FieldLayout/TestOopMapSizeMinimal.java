@@ -31,6 +31,7 @@ import java.util.List;
 
 /*
  * @test id=no_coops_no_ccptr_no_coh
+ * @requires vm.bits == "64"
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.management
@@ -41,6 +42,7 @@ import java.util.List;
 
 /*
  * @test id=coops_no_ccptr_no_coh
+ * @requires vm.bits == "64"
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.management
@@ -51,6 +53,7 @@ import java.util.List;
 
 /*
  * @test id=no_coops_ccptr_no_coh
+ * @requires vm.bits == "64"
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.management
@@ -61,6 +64,7 @@ import java.util.List;
 
 /*
  * @test id=coops_ccptr_no_coh
+ * @requires vm.bits == "64"
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.management
@@ -71,12 +75,24 @@ import java.util.List;
 
 /*
  * @test id=no_coops_ccptr_coh
+ * @requires vm.bits == "64"
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.management
  * @build jdk.test.whitebox.WhiteBox
  * @run driver jdk.test.lib.helpers.ClassFileInstaller jdk.test.whitebox.WhiteBox
  * @run main/othervm -Xbootclasspath/a:. -XX:+UnlockDiagnosticVMOptions -XX:+WhiteBoxAPI -XX:+UnlockExperimentalVMOptions -XX:-UseCompressedOops -XX:+UseCompactObjectHeaders TestOopMapSizeMinimal
+ */
+
+/*
+ * @test id=32bit
+ * @requires vm.bits == "32"
+ * @library /test/lib
+ * @modules java.base/jdk.internal.misc
+ *          java.management
+ * @build jdk.test.whitebox.WhiteBox
+ * @run driver jdk.test.lib.helpers.ClassFileInstaller jdk.test.whitebox.WhiteBox
+ * @run main/othervm -Xbootclasspath/a:. -XX:+UnlockDiagnosticVMOptions -XX:+WhiteBoxAPI TestOopMapSizeMinimal
  */
 
 public class TestOopMapSizeMinimal {

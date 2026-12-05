@@ -32,6 +32,7 @@
  */
 
 /* @test id=use-zero-based-encoding
+ * @requires vm.bits == "64"
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.xml
@@ -39,6 +40,7 @@
  */
 
 /* @test id=ccp_off
+ * @requires vm.bits == "64"
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.xml
@@ -46,6 +48,7 @@
  */
 
 /* @test id=use-zero-based-encoding-coh
+ * @requires vm.bits == "64"
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.xml
@@ -53,8 +56,18 @@
  */
 
 /* @test id=use-zero-based-encoding-coh-large-class-space
+ * @requires vm.bits == "64"
  * @library /test/lib
  * @modules java.base/jdk.internal.misc
  *          java.xml
  * @run main/native GTestWrapper --gtest_filter=CompressedKlass* -XX:+UseCompactObjectHeaders -Xlog:metaspace* -Xmx6g -Xms128m -Xshare:off -XX:CompressedClassSpaceSize=4g
+ */
+
+/* @test id=32bit
+ * @summary Check that a 32-bit VM has no encodable compressed class addresses
+ * @requires vm.bits == "32"
+ * @library /test/lib
+ * @modules java.base/jdk.internal.misc
+ *          java.xml
+ * @run main/native GTestWrapper --gtest_filter=CompressedKlass.ccp_off_vm
  */

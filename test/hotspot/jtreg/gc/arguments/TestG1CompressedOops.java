@@ -28,6 +28,7 @@ package gc.arguments;
  * @test TestG1CompressedOops
  * @bug 8354145
  * @requires vm.flagless
+ * @requires vm.gc.G1 & vm.bits == "64"
  * @summary Verify that the flag UseCompressedOops is updated properly
  * @library /test/lib
  * @library /

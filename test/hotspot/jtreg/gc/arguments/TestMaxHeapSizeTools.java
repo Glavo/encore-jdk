@@ -48,6 +48,8 @@ final class MinInitialMaxValues {
 }
 
 class TestMaxHeapSizeTools {
+  // Keep the ergonomic initial size and its multiples within a 32-bit address space.
+  private static final String ERGO_MAX_RAM = "-XX:MaxRAM=1g";
 
   public static void checkMinInitialMaxHeapFlags(String gcflag) throws Exception {
     checkInvalidMinInitialHeapCombinations(gcflag);
@@ -110,7 +112,7 @@ class TestMaxHeapSizeTools {
   }
 
   private static long getInitialHeapSize(String gcflag) throws Exception {
-    OutputAnalyzer output = GCArguments.executeTestJava(gcflag,
+    OutputAnalyzer output = GCArguments.executeTestJava(gcflag, ERGO_MAX_RAM,
       "-XX:+PrintFlagsFinal", "-version");
     output.shouldHaveExitValue(0);
 
@@ -242,7 +244,9 @@ class TestMaxHeapSizeTools {
     long expectedMin, long expectedInitial) throws Exception {
 
     MinInitialMaxValues v = new MinInitialMaxValues();
-    getMinInitialMaxHeap(args, v);
+    String[] ergoArgs = Arrays.copyOf(args, args.length + 1);
+    ergoArgs[args.length] = ERGO_MAX_RAM;
+    getMinInitialMaxHeap(ergoArgs, v);
 
     if ((expectedMin != -1) && (align_up(expectedMin, v.heapAlignment) != v.minHeapSize)) {
       throw new RuntimeException("Actual minimum heap size of " + v.minHeapSize +

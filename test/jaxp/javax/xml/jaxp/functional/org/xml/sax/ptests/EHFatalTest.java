@@ -51,7 +51,7 @@ import org.xml.sax.helpers.XMLFilterImpl;
 /*
  * @test
  * @library /javax/xml/jaxp/libs
- * @run testng/othervm org.xml.sax.ptests.EHFatalTest
+ * @run testng/othervm -Duser.language=en org.xml.sax.ptests.EHFatalTest
  */
 public class EHFatalTest {
     /**

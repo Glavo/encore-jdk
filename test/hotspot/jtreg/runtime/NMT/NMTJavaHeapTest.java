@@ -32,7 +32,6 @@
 
 import jdk.test.lib.process.ProcessTools;
 import jdk.test.lib.Asserts;
-import jdk.test.lib.Utils;
 import jdk.test.lib.process.OutputAnalyzer;
 
 public class NMTJavaHeapTest {
@@ -40,10 +39,12 @@ public class NMTJavaHeapTest {
         ProcessBuilder pb = ProcessTools.createTestJavaProcessBuilder(
               "-XX:+UnlockDiagnosticVMOptions",
               "-XX:+PrintNMTStatistics",
+              "-XX:+PrintFlagsFinal",
               "-XX:NativeMemoryTracking=summary",
               "-version");
 
         OutputAnalyzer output = new OutputAnalyzer(pb.start());
+        output.shouldHaveExitValue(0);
 
         // Java Heap (reserved=786432KB, committed=49152KB)
         String pattern = ".*Java Heap \\(reserved=.*, committed=(.*)\\).*";
@@ -56,8 +57,9 @@ public class NMTJavaHeapTest {
         // Must be more than zero
         Asserts.assertGT(committedBytes, 0L);
 
-        // Compare against the max heap size
-        long maxBytes = Runtime.getRuntime().maxMemory();
+        String maxHeapSize = output.firstMatch("^\\s*size_t\\s+MaxHeapSize\\s*=\\s*(\\d+)", 1);
+        Asserts.assertNotNull(maxHeapSize, "Couldn't find MaxHeapSize in output: " + output.getOutput());
+        long maxBytes = Long.parseLong(maxHeapSize);
         Asserts.assertLTE(committedBytes, maxBytes);
     }
 

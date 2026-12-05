@@ -64,7 +64,8 @@ public class UncaughtNativeExceptionTest {
         assertTrue(Files.exists(hsErrPath));
 
         Pattern[] positivePatterns = {
-            Pattern.compile(".*Internal Error \\(0xdeadbeef\\).*")
+            // Windows reserves bit 28 of the exception code and may clear it.
+            Pattern.compile(".*Internal Error \\(0x[cd]eadbeef\\).*")
         };
         HsErrFileUtils.checkHsErrFileContent(hsErrFile, positivePatterns, null, true /* check end marker */, false /* verbose */);
     }

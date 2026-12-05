@@ -64,6 +64,9 @@ public class HandshakeWalkExitTest  implements Runnable {
                 threads[i] = new Thread(test);
                 threads[i].start();
             }
+            for (Thread thread : threads) {
+                thread.join();
+            }
         }
         exit_now = true;
         hst.join();

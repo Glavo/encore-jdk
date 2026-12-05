@@ -70,6 +70,9 @@ public class HandshakeWalkOneExitTest  implements Runnable {
             if (k == 0) {
                 hst.start();
             }
+            for (Thread thread : threads) {
+                thread.join();
+            }
         }
         exit_now = true;
         hst.join();
