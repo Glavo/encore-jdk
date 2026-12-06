@@ -24,6 +24,8 @@
  */
 package jdk.internal.foreign.abi;
 
+import jdk.internal.foreign.CABI;
+
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
 import java.util.EnumSet;
@@ -64,6 +66,9 @@ public class LinkerOptions {
             optionMap.put(option.getClass(), opImpl);
         }
 
+        if (optionMap.containsKey(Stdcall.class) && optionMap.containsKey(FirstVariadicArg.class)) {
+            throw new IllegalArgumentException("stdcall does not support variadic functions");
+        }
         return new LinkerOptions(optionMap);
     }
 
@@ -98,6 +103,10 @@ public class LinkerOptions {
         return getOption(FirstVariadicArg.class).index();
     }
 
+    public boolean isStdcall() {
+        return getOption(Stdcall.class) != null;
+    }
+
     public boolean isCritical() {
         Critical c = getOption(Critical.class);
         return c != null;
@@ -121,7 +130,7 @@ public class LinkerOptions {
     }
 
     public sealed interface LinkerOptionImpl extends Linker.Option
-            permits CaptureCallState, FirstVariadicArg, Critical {
+            permits CaptureCallState, FirstVariadicArg, Critical, Stdcall {
         default void validateForDowncall(FunctionDescriptor descriptor) {
             throw new IllegalArgumentException("Not supported for downcall: " + this);
         }
@@ -169,6 +178,23 @@ public class LinkerOptions {
         @Override
         public String toString() {
             return "CaptureCallState" + CapturableState.displayString(mask);
+        }
+    }
+
+    public enum Stdcall implements LinkerOptionImpl {
+        INSTANCE;
+
+        @Override
+        public void validateForDowncall(FunctionDescriptor descriptor) {
+            switch (CABI.current()) {
+                case WIN_X86, WIN_64, WIN_AARCH_64 -> {}
+                default -> throw new IllegalArgumentException("stdcall is unsupported for " + CABI.current());
+            }
+        }
+
+        @Override
+        public void validateForUpcall(FunctionDescriptor descriptor) {
+            validateForDowncall(descriptor);
         }
     }
 

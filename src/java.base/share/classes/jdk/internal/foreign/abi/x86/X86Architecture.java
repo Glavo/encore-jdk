@@ -43,11 +43,8 @@ final class X86Architecture implements Architecture {
 
     private static final short REG32_MASK = 0b0111;
     private static final short REG64_MASK = 0b1111;
-    // Also consumed by the i386 upcall stub to emit ret 4 for a System V hidden result.
-    private static final short SYSV_SRET_MASK = REG32_MASK | 0x10;
 
     static final VMStorage EAX = reg(0, "eax");
-    static final VMStorage SRET = new VMStorage(StorageType.INTEGER, SYSV_SRET_MASK, 0, "eax (sret)");
     static final VMStorage EDX_EAX = new VMStorage(StorageType.INTEGER, REG64_MASK, 0, "edx:eax");
     static final VMStorage ST0 = new VMStorage(StorageType.X87, (short) 1, 0, "st(0)");
     private static final VMStorage[] NONE = {};

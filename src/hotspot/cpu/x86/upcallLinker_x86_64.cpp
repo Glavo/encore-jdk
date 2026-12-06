@@ -170,7 +170,7 @@ address UpcallLinker::make_upcall_stub(jobject receiver, Symbol* signature,
                                        BasicType* out_sig_bt, int total_out_args,
                                        BasicType ret_type,
                                        jobject jabi, jobject jconv,
-                                       bool needs_return_buffer, int ret_buf_size) {
+                                       bool needs_return_buffer, int ret_buf_size, int callee_pop_bytes) {
   const ABIDescriptor abi = ForeignGlobals::parse_abi_descriptor(jabi);
   const CallRegs call_regs = ForeignGlobals::parse_call_regs(jconv);
   int code_size = upcall_stub_code_base_size + (total_out_args * upcall_stub_size_per_arg);

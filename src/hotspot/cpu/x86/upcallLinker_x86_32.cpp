@@ -42,7 +42,7 @@
 address UpcallLinker::make_upcall_stub(jobject receiver, Symbol* signature,
                                        BasicType* out_sig_bt, int total_out_args,
                                        BasicType ret_type, jobject jabi, jobject jconv,
-                                       bool needs_return_buffer, int ret_buf_size) {
+                                       bool needs_return_buffer, int ret_buf_size, int callee_pop_bytes) {
   assert(!needs_return_buffer, "IA-32 results fit in one Java carrier");
   const CallRegs call_regs = ForeignGlobals::parse_call_regs(jconv);
   VMRegPair* regs = NEW_RESOURCE_ARRAY(VMRegPair, total_out_args);
@@ -85,7 +85,7 @@ address UpcallLinker::make_upcall_stub(jobject receiver, Symbol* signature,
     BasicType bt = out_sig_bt[i];
     if (bt == T_VOID) continue;
     VMStorage slot = call_regs._arg_regs.at(index++);
-    assert(slot.is_stack(), "cdecl arguments are on the stack");
+    assert(slot.is_stack(), "IA-32 arguments are on the stack");
     int in = 2 * wordSize + slot.offset();
     VMReg dst = regs[i].first();
     if (dst->is_Register()) {
@@ -139,11 +139,8 @@ address UpcallLinker::make_upcall_stub(jobject receiver, Symbol* signature,
       __ movptr(rax, lo);
       if (ret_type == T_LONG) __ movptr(rdx, hi);
   }
-  // Mirrors X86Architecture.SYSV_SRET_MASK. Only the hidden result slot is callee-popped.
-  constexpr uint16_t sysv_sret_mask = 0x17;
-  const bool pop_sret = ret_type == T_LONG && call_regs._ret_regs.at(0).segment_mask() == sysv_sret_mask;
   __ leave();
-  __ ret(pop_sret ? wordSize : 0);
+  __ ret(checked_cast<uint16_t>(callee_pop_bytes));
   _masm->flush();
   UpcallStub* blob = UpcallStub::create("upcall_stub", &buffer, receiver, in_ByteSize(frame_data_offset));
   return blob == nullptr ? nullptr : blob->code_begin();

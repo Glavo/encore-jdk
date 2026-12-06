@@ -191,13 +191,18 @@ public final class SharedUtils {
 
     public static UpcallStubFactory arrangeUpcallHelper(MethodType targetType, boolean isInMemoryReturn, boolean dropReturn,
                                                         ABIDescriptor abi, CallingSequence callingSequence) {
+        return arrangeUpcallHelper(targetType, isInMemoryReturn, dropReturn, abi, callingSequence, 0);
+    }
+
+    public static UpcallStubFactory arrangeUpcallHelper(MethodType targetType, boolean isInMemoryReturn, boolean dropReturn,
+                                                        ABIDescriptor abi, CallingSequence callingSequence, int calleePopBytes) {
         if (isInMemoryReturn) {
             // simulate the adaptation to get the type
             MethodHandle fakeTarget = MethodHandles.empty(targetType);
             targetType = adaptUpcallForIMR(fakeTarget, dropReturn).type();
         }
 
-        UpcallStubFactory factory = UpcallLinker.makeFactory(targetType, abi, callingSequence);
+        UpcallStubFactory factory = UpcallLinker.makeFactory(targetType, abi, callingSequence, calleePopBytes);
 
         if (isInMemoryReturn) {
             final UpcallStubFactory finalFactory = factory;

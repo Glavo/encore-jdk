@@ -138,7 +138,7 @@ void UpcallLinker::handle_uncaught_exception(oopDesc* exception) {
 }
 
 JVM_ENTRY(jlong, UL_MakeUpcallStub(JNIEnv *env, jclass unused, jobject mh, jobject abi, jobject conv,
-                                                 jboolean needs_return_buffer, jlong ret_buf_size))
+                                                 jboolean needs_return_buffer, jlong ret_buf_size, jint callee_pop_bytes))
   ResourceMark rm(THREAD);
   Handle mh_h(THREAD, JNIHandles::resolve(mh));
   jobject mh_j = JNIHandles::make_global(mh_h);
@@ -166,14 +166,14 @@ JVM_ENTRY(jlong, UL_MakeUpcallStub(JNIEnv *env, jclass unused, jobject mh, jobje
 
   return (jlong) UpcallLinker::make_upcall_stub(
     mh_j, signature, out_sig_bt, total_out_args, ret_type,
-    abi, conv, needs_return_buffer, checked_cast<int>(ret_buf_size));
+    abi, conv, needs_return_buffer, checked_cast<int>(ret_buf_size), callee_pop_bytes);
 JVM_END
 
 #define CC (char*)  /*cast a literal from (const char*)*/
 #define FN_PTR(f) CAST_FROM_FN_PTR(void*, &f)
 
 static JNINativeMethod UL_methods[] = {
-  {CC "makeUpcallStub", CC "(" "Ljava/lang/invoke/MethodHandle;" "L" FOREIGN_ABI "ABIDescriptor;" "L" FOREIGN_ABI "UpcallLinker$CallRegs;" "ZJ)J", FN_PTR(UL_MakeUpcallStub)},
+  {CC "makeUpcallStub", CC "(" "Ljava/lang/invoke/MethodHandle;" "L" FOREIGN_ABI "ABIDescriptor;" "L" FOREIGN_ABI "UpcallLinker$CallRegs;" "ZJI)J", FN_PTR(UL_MakeUpcallStub)},
 };
 
 /**

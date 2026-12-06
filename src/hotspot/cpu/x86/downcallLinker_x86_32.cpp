@@ -142,7 +142,7 @@ void DowncallLinker::StubGenerator::generate() {
     __ movl(Address(rdi, JavaThread::thread_state_offset()), _thread_in_native);
   }
   __ call(Address(rsp, target));
-  // The i386 System V callee can pop its hidden result pointer.
+  // Win32 stdcall pops its arguments, and i386 System V may pop a hidden result pointer.
   __ lea(rsp, Address(rbp, -locals));
   Address lo(rsp, result);
   Address hi(rsp, result + wordSize);

@@ -27,7 +27,7 @@ address UpcallLinker::make_upcall_stub(jobject mh, Symbol* signature,
                                        BasicType* out_sig_bt, int total_out_args,
                                        BasicType ret_type,
                                        jobject jabi, jobject jconv,
-                                       bool needs_return_buffer, int ret_buf_size) {
+                                       bool needs_return_buffer, int ret_buf_size, int callee_pop_bytes) {
   ShouldNotCallThis();
   return nullptr;
 }

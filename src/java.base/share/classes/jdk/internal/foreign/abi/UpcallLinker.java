@@ -59,7 +59,7 @@ public class UpcallLinker {
         }
     }
 
-    public static UpcallStubFactory makeFactory(MethodType targetType, ABIDescriptor abi, CallingSequence callingSequence) {
+    public static UpcallStubFactory makeFactory(MethodType targetType, ABIDescriptor abi, CallingSequence callingSequence, int calleePopBytes) {
         assert callingSequence.forUpcall();
         Binding.VMLoad[] argMoves = argMoveBindings(callingSequence);
         Binding.VMStore[] retMoves = retMoveBindings(callingSequence);
@@ -101,7 +101,7 @@ public class UpcallLinker {
             checkPrimitive(doBindings.type());
             doBindings = insertArguments(exactInvoker(doBindings.type()), 0, doBindings);
             long entryPoint = makeUpcallStub(doBindings, abi, conv,
-                    callingSequence.needsReturnBuffer(), callingSequence.returnBufferSize());
+                    callingSequence.needsReturnBuffer(), callingSequence.returnBufferSize(), calleePopBytes);
             if (entryPoint == 0) {
                 throw new OutOfMemoryError("Failed to allocate upcall stub");
             }
@@ -206,7 +206,7 @@ public class UpcallLinker {
     private record CallRegs(VMStorage[] argRegs, VMStorage[] retRegs) {}
 
     static native long makeUpcallStub(MethodHandle mh, ABIDescriptor abi, CallRegs conv,
-                                      boolean needsReturnBuffer, long returnBufferSize);
+                                      boolean needsReturnBuffer, long returnBufferSize, int calleePopBytes);
 
     private static native void registerNatives();
     static {

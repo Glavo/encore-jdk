@@ -49,18 +49,16 @@ import static java.lang.foreign.ValueLayout.ADDRESS;
 
 /** Arranges word-sized stack arguments for the i386 System V and Win32 C ABIs. */
 public final class CallArranger {
-    public static final CallArranger SYS_V = new CallArranger(false, X86Architecture.SRET);
-    public static final CallArranger WINDOWS = new CallArranger(true, X86Architecture.EAX);
+    public static final CallArranger SYS_V = new CallArranger(false);
+    public static final CallArranger WINDOWS = new CallArranger(true);
 
     private final boolean returnsSmallStructsInRegisters;
-    private final VMStorage indirectReturnRegister;
 
-    private CallArranger(boolean returnsSmallStructsInRegisters, VMStorage indirectReturnRegister) {
+    private CallArranger(boolean returnsSmallStructsInRegisters) {
         this.returnsSmallStructsInRegisters = returnsSmallStructsInRegisters;
-        this.indirectReturnRegister = indirectReturnRegister;
     }
 
-    public record Bindings(CallingSequence callingSequence, boolean isInMemoryReturn) {}
+    public record Bindings(CallingSequence callingSequence, boolean isInMemoryReturn, int calleePopBytes) {}
 
     @SuppressWarnings("restricted")
     public Bindings getBindings(MethodType type, FunctionDescriptor desc, boolean forUpcall, LinkerOptions options) {
@@ -74,7 +72,7 @@ public final class CallArranger {
             builder.addArgumentBindings(MemorySegment.class, pointer, calculator.argumentBindings(pointer));
             if (forUpcall) {
                 builder.setReturnBindings(MemorySegment.class, ADDRESS,
-                        calculator.bindings(ADDRESS, indirectReturnRegister, false));
+                        calculator.bindings(ADDRESS, X86Architecture.EAX, false));
             }
         } else if (result != null) {
             VMStorage register;
@@ -89,7 +87,11 @@ public final class CallArranger {
             MemoryLayout layout = desc.argumentLayouts().get(i);
             builder.addArgumentBindings(type.parameterType(i), layout, calculator.argumentBindings(layout));
         }
-        return new Bindings(builder.build(), indirect);
+        // System V pops the hidden result pointer. Win32 stdcall pops every argument,
+        // including that pointer and the rounded stack slots of by-value aggregates.
+        int calleePopBytes = options.isStdcall() ? calculator.offset
+                : (this == SYS_V && indirect ? (int) ADDRESS.byteSize() : 0);
+        return new Bindings(builder.build(), indirect, calleePopBytes);
     }
 
     public MethodHandle arrangeDowncall(MethodType type, FunctionDescriptor desc, LinkerOptions options) {
@@ -104,7 +106,7 @@ public final class CallArranger {
     public UpcallStubFactory arrangeUpcall(MethodType type, FunctionDescriptor desc, LinkerOptions options) {
         Bindings bindings = getBindings(type, desc, true, options);
         return SharedUtils.arrangeUpcallHelper(type, bindings.isInMemoryReturn(), false,
-                X86Architecture.CDECL, bindings.callingSequence());
+                X86Architecture.CDECL, bindings.callingSequence(), bindings.calleePopBytes());
     }
 
     private static final class BindingCalculator {
