@@ -31,7 +31,7 @@ import jdk.internal.foreign.abi.LinkerOptions;
 /**
  * Provides additional {@link Linker.Option linker options} for foreign function calls.
  *
- * @apiNote This class is an OpenJDK Encore extension to the Java SE foreign
+ * @apiNote This class is an Encore JDK extension to the Java SE foreign
  * function and memory API. Code that uses it requires a JDK that provides this extension.
  *
  * @since Encore JDK 25
