@@ -33,6 +33,7 @@
 #include "os_windows.hpp"
 #include "prims/jniFastGetField.hpp"
 #include "prims/jvm_misc.hpp"
+#include "prims/upcallLinker.hpp"
 #include "runtime/arguments.hpp"
 #include "runtime/frame.inline.hpp"
 #include "runtime/interfaceSupport.inline.hpp"
@@ -72,10 +73,10 @@ JNIEXPORT
 extern LONG WINAPI topLevelExceptionFilter(_EXCEPTION_POINTERS* );
 
 // Install a win32 structured exception handler around thread.
-void os::os_exception_wrapper(java_call_t f, JavaValue* value, const methodHandle& method, JavaCallArguments* args, JavaThread* thread) {
+#ifndef AMD64
+static NOINLINE void call_with_seh(void (*action)(void*), void* context, JavaThread* thread) {
   __try {
 
-#ifndef AMD64
     // We store the current thread in this wrapperthread location
     // and determine how far away this address is from the structured
     // exception pointer that FS:[0] points to.  This get_thread
@@ -110,13 +111,39 @@ void os::os_exception_wrapper(java_call_t f, JavaValue* value, const methodHandl
              "thread pointer offset from SEH changed");
     }
 #endif // ASSERT
-#endif // !AMD64
 
-    f(value, method, args, thread);
+    action(context);
   } __except(topLevelExceptionFilter((_EXCEPTION_POINTERS*)_exception_info())) {
       // Nothing to do.
   }
 }
+
+void UpcallLinker::invoke_with_seh(void (*entry)(void*), void* frame) {
+  call_with_seh(entry, frame, maybe_attach_and_get_thread());
+}
+
+void os::os_exception_wrapper(java_call_t f, JavaValue* value, const methodHandle& method, JavaCallArguments* args, JavaThread* thread) {
+  struct JavaCall {
+    java_call_t f;
+    JavaValue* value;
+    const methodHandle& method;
+    JavaCallArguments* args;
+    JavaThread* thread;
+  } call = { f, value, method, args, thread };
+  call_with_seh([](void* context) {
+    auto* call = static_cast<JavaCall*>(context);
+    call->f(call->value, call->method, call->args, call->thread);
+  }, &call, thread);
+}
+#else
+void os::os_exception_wrapper(java_call_t f, JavaValue* value, const methodHandle& method, JavaCallArguments* args, JavaThread* thread) {
+  __try {
+    f(value, method, args, thread);
+  } __except(topLevelExceptionFilter((_EXCEPTION_POINTERS*)_exception_info())) {
+    // Nothing to do.
+  }
+}
+#endif
 
 #ifdef AMD64
 

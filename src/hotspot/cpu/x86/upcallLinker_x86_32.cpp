@@ -38,6 +38,9 @@
 
 #define __ _masm->
 
+// Includes space for collector-specific barriers while resolving the target.
+static const int upcall_stub_code_base_size = 1200;
+static const int upcall_stub_size_per_arg = 36;
 
 address UpcallLinker::make_upcall_stub(jobject receiver, Symbol* signature,
                                        BasicType* out_sig_bt, int total_out_args,
@@ -51,10 +54,19 @@ address UpcallLinker::make_upcall_stub(jobject receiver, Symbol* signature,
   int result = saved + 5 * wordSize;
   int frame_data_offset = align_up(result + 8, 8);
   int frame_bytes = align_up(frame_data_offset + (int)sizeof(UpcallStub::FrameData), StackAlignmentInBytes);
-  CodeBuffer buffer("upcall_stub", 512 + total_out_args * 36, 1);
+  int code_size = upcall_stub_code_base_size + total_out_args * upcall_stub_size_per_arg;
+  CodeBuffer buffer("upcall_stub", code_size, 1);
   if (buffer.blob() == nullptr) return nullptr;
   MacroAssembler* _masm = new MacroAssembler(&buffer);
 
+#ifdef _WINDOWS
+  // The native caller may have no HotSpot SEH frame. Enter the Java body through
+  // the same SEH wrapper used by JNI so compiled get_thread and fault handling work.
+  Label native_entry;
+  __ jmp(native_entry);
+  address java_entry = __ pc();
+  const int native_result = -2 * wordSize;
+#endif
   __ enter();
   __ andptr(rsp, -StackAlignmentInBytes);
   __ subptr(rsp, frame_bytes);
@@ -81,6 +93,12 @@ address UpcallLinker::make_upcall_stub(jobject receiver, Symbol* signature,
                     Address(rbx, java_lang_invoke_ResolvedMethodName::vmtarget_offset()), noreg, noreg);
   __ movptr(Address(rdi, JavaThread::callee_target_offset()), rbx);
 
+#ifdef _WINDOWS
+  Register native_frame = rsi;
+  __ movptr(native_frame, Address(rbp, 2 * wordSize));
+#else
+  Register native_frame = rbp;
+#endif
   for (int i = 1, index = 0; i < total_out_args; ++i) {
     BasicType bt = out_sig_bt[i];
     if (bt == T_VOID) continue;
@@ -89,16 +107,16 @@ address UpcallLinker::make_upcall_stub(jobject receiver, Symbol* signature,
     int in = 2 * wordSize + slot.offset();
     VMReg dst = regs[i].first();
     if (dst->is_Register()) {
-      __ movptr(dst->as_Register(), Address(rbp, in));
+      __ movptr(dst->as_Register(), Address(native_frame, in));
     } else if (dst->is_XMMRegister()) {
-      if (bt == T_FLOAT) __ movflt(dst->as_XMMRegister(), Address(rbp, in));
-      else __ movdbl(dst->as_XMMRegister(), Address(rbp, in));
+      if (bt == T_FLOAT) __ movflt(dst->as_XMMRegister(), Address(native_frame, in));
+      else __ movdbl(dst->as_XMMRegister(), Address(native_frame, in));
     } else {
       int out = dst->reg2stack() * VMRegImpl::stack_slot_size;
-      __ movptr(rax, Address(rbp, in));
+      __ movptr(rax, Address(native_frame, in));
       __ movptr(Address(rsp, out), rax);
       if (bt == T_LONG || bt == T_DOUBLE) {
-        if (slot.stack_size() == 8) __ movptr(rax, Address(rbp, in + wordSize));
+        if (slot.stack_size() == 8) __ movptr(rax, Address(native_frame, in + wordSize));
         else __ xorptr(rax, rax); // widen a native pointer to the Java long carrier
         __ movptr(Address(rsp, out + wordSize), rax);
       }
@@ -131,13 +149,39 @@ address UpcallLinker::make_upcall_stub(jobject receiver, Symbol* signature,
   __ movptr(rdi, Address(rsp, saved + 2 * wordSize));
   __ movptr(rsi, Address(rsp, saved + wordSize));
   __ movptr(rbx, Address(rsp, saved));
+#ifdef _WINDOWS
+  if (ret_type != T_VOID) {
+    __ movptr(rcx, Address(rbp, 2 * wordSize));
+    __ movptr(rax, lo);
+    __ movptr(Address(rcx, native_result), rax);
+    if (ret_type == T_DOUBLE || ret_type == T_LONG) {
+      __ movptr(rax, hi);
+      __ movptr(Address(rcx, native_result + wordSize), rax);
+    }
+  }
+  __ leave();
+  __ ret(0);
+
+  __ bind(native_entry);
+  __ enter();
+  __ subptr(rsp, 2 * wordSize);
+  __ push(rbp);
+  __ lea(rax, InternalAddress(java_entry));
+  __ push(rax);
+  __ call(RuntimeAddress(CAST_FROM_FN_PTR(address, UpcallLinker::invoke_with_seh)));
+  Address native_lo(rbp, native_result);
+  Address native_hi(rbp, native_result + wordSize);
+#else
+  Address native_lo = lo;
+  Address native_hi = hi;
+#endif
   switch (ret_type) {
-    case T_FLOAT: __ fld_s(lo); break;
-    case T_DOUBLE: __ fld_d(lo); break;
+    case T_FLOAT: __ fld_s(native_lo); break;
+    case T_DOUBLE: __ fld_d(native_lo); break;
     case T_VOID: break;
     default:
-      __ movptr(rax, lo);
-      if (ret_type == T_LONG) __ movptr(rdx, hi);
+      __ movptr(rax, native_lo);
+      if (ret_type == T_LONG) __ movptr(rdx, native_hi);
   }
   __ leave();
   __ ret(checked_cast<uint16_t>(callee_pop_bytes));

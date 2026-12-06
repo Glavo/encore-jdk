@@ -68,7 +68,9 @@ public final class CallArranger {
         boolean indirect = result instanceof GroupLayout && !(returnsSmallStructsInRegisters
                 && result.byteSize() <= 8 && Long.bitCount(result.byteSize()) == 1);
         if (indirect) {
-            var pointer = ADDRESS.withTargetLayout(result);
+            // The caller can supply a stack temporary with only word alignment.
+            // The upcall copies the result into it as bytes.
+            var pointer = ADDRESS.withTargetLayout(MemoryLayout.sequenceLayout(result.byteSize(), ValueLayout.JAVA_BYTE));
             builder.addArgumentBindings(MemorySegment.class, pointer, calculator.argumentBindings(pointer));
             if (forUpcall) {
                 builder.setReturnBindings(MemorySegment.class, ADDRESS,
@@ -141,14 +143,15 @@ public final class CallArranger {
                 }
                 for (long pos = 0; pos < layout.byteSize(); pos += 4) {
                     int width = (int) Math.min(4, layout.byteSize() - pos);
+                    Class<?> type = SharedUtils.primitiveCarrierForSize(width, false);
                     var slot = stack(4);
                     if (upcall || pos + width < layout.byteSize()) {
                         b.dup();
                     }
                     if (upcall) {
-                        b.vmLoad(slot, int.class).bufferStore(pos, int.class, width);
+                        b.vmLoad(slot, type).bufferStore(pos, type, width);
                     } else {
-                        b.bufferLoad(pos, int.class, width).vmStore(slot, int.class);
+                        b.bufferLoad(pos, type, width).vmStore(slot, type);
                     }
                 }
                 return b.build();

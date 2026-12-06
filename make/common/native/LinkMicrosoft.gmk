@@ -103,6 +103,12 @@ define CreateDynamicLibraryOrExecutableMicrosoft
         endif
 	$$(call LogInfo, Linking $$($1_BASENAME))
 	$$(call MakeDir, $$($1_OUTPUT_DIR) $$($1_SYMBOLS_DIR))
+        ifeq ($$($1_TYPE), LIBRARY)
+	  # A previous build without exports may have left an empty import library.
+	  if test -f "$$($1_IMPORT_LIBRARY)" && test ! -s "$$($1_IMPORT_LIBRARY)"; then \
+	    $(RM) "$$($1_IMPORT_LIBRARY)"; \
+	  fi
+        endif
 	$$(call ExecuteWithLog, $$($1_OBJECT_DIR)/$$($1_SAFE_NAME)_run_ld, \
 	    $$($1_LD) -nologo $$($1_LDFLAGS) $$($1_EXTRA_LDFLAGS) \
 	        $$($1_SYSROOT_LDFLAGS) -out:$$($1_TARGET) $$($1_LD_OBJ_ARG) \

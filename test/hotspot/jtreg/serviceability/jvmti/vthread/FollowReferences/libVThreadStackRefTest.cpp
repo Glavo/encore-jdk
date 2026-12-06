@@ -40,7 +40,7 @@ struct RefCounters {
 
   RefCounters(): test_class_count(0), count(nullptr) {}
 
-  void* alloc(JNIEnv* env, jlong size) {
+  void* alloc(JNIEnv* env, size_t size) {
     unsigned char* ptr;
     jvmtiError err = jvmti->Allocate(size, &ptr);
     if (err != JVMTI_ERROR_NONE) {

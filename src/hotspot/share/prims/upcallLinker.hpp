@@ -34,6 +34,9 @@ class UpcallLinker {
 private:
   static JavaThread* maybe_attach_and_get_thread();
 
+#if defined(_WINDOWS) && defined(X86) && !defined(_LP64)
+  static void invoke_with_seh(void (*entry)(void*), void* frame);
+#endif
   static JavaThread* on_entry(UpcallStub::FrameData* context);
   static void on_exit(UpcallStub::FrameData* context);
 public:

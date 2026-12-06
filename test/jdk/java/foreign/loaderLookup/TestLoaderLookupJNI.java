@@ -34,16 +34,17 @@ import static org.testng.Assert.*;
 public class TestLoaderLookupJNI {
 
     static {
+        System.loadLibrary("Foo");
         System.loadLibrary("LoaderLookupInvoker");
     }
 
     @Test
     void testLoaderLookupJNI() {
         SymbolLookup loaderLookup = SymbolLookup.loaderLookup();
-        assertTrue(loaderLookup.find("Java_TestLoaderLookupJNI_loaderLookup0").isPresent());
+        assertTrue(loaderLookup.find("foo").isPresent());
         // now try calling via JNI
         loaderLookup = loaderLookup0(); // lookup backed by application loader, so can see same symbols
-        assertTrue(loaderLookup.find("Java_TestLoaderLookupJNI_loaderLookup0").isPresent());
+        assertTrue(loaderLookup.find("foo").isPresent());
     }
 
     static native SymbolLookup loaderLookup0();

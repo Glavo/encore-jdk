@@ -38,7 +38,7 @@ import jdk.test.lib.jfr.Events;
  * @library /test/lib /test/jdk
  * @requires vm.hasJFR
  * @modules jdk.jfr/jdk.jfr.internal.test
- * @run main/othervm -Xmx2g -XX:VMThreadStackSize=512 jdk.jfr.event.oldobject.TestDFSWithSmallStack dfsonly
+ * @run main/othervm -Xmx768m -XX:VMThreadStackSize=512 jdk.jfr.event.oldobject.TestDFSWithSmallStack dfsonly
  */
 
 /**
@@ -47,7 +47,7 @@ import jdk.test.lib.jfr.Events;
  * @library /test/lib /test/jdk
  * @requires vm.hasJFR
  * @modules jdk.jfr/jdk.jfr.internal.test
- * @run main/othervm -Xmx2g -XX:VMThreadStackSize=512 jdk.jfr.event.oldobject.TestDFSWithSmallStack bfsdfs
+ * @run main/othervm -Xmx768m -XX:VMThreadStackSize=512 jdk.jfr.event.oldobject.TestDFSWithSmallStack bfsdfs
  */
 public class TestDFSWithSmallStack {
 

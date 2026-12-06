@@ -33,7 +33,7 @@ static void JNICALL VMStartCallback(jvmtiEnv* jvmti, JNIEnv* env) {
   getchar();
 }
 
-JNIEXPORT int Agent_OnLoad(JavaVM* vm, char* options, void* reserved) {
+JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM* vm, char* options, void* reserved) {
   jvmtiEnv* jvmti;
   if (vm->GetEnv((void**) &jvmti, JVMTI_VERSION_1_0) != JVMTI_ERROR_NONE) {
     fprintf(stderr, "JVMTI error occurred during GetEnv\n");

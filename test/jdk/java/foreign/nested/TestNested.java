@@ -24,6 +24,7 @@
 /*
  * @test
  * @library ../ /test/lib
+ * @modules java.base/jdk.internal.foreign
  * @requires jdk.foreign.linker != "FALLBACK"
  * @build NativeTestHelper
  * @run testng/othervm/native --enable-native-access=ALL-UNNAMED TestNested
@@ -41,9 +42,13 @@ import java.lang.foreign.SegmentAllocator;
 import java.lang.foreign.StructLayout;
 import java.lang.foreign.UnionLayout;
 import java.lang.invoke.MethodHandle;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
+
+import static jdk.internal.foreign.Utils.alignUp;
+import static jdk.internal.foreign.Utils.computePaddedStructLayout;
 
 public class TestNested extends NativeTestHelper {
 
@@ -81,175 +86,174 @@ public class TestNested extends NativeTestHelper {
         return layouts.stream().map(l -> new Object[]{l}).toArray(Object[][]::new);
     }
 
-    static final StructLayout S1 = MemoryLayout.structLayout(
+    private static UnionLayout paddedUnionLayout(MemoryLayout... members) {
+        UnionLayout union = MemoryLayout.unionLayout(members);
+        long size = alignUp(union.byteSize(), union.byteAlignment());
+        if (size == union.byteSize()) {
+            return union;
+        }
+        MemoryLayout[] padded = Arrays.copyOf(members, members.length + 1);
+        padded[members.length] = MemoryLayout.paddingLayout(size);
+        return MemoryLayout.unionLayout(padded);
+    }
+
+    static final StructLayout S1 = computePaddedStructLayout(
             C_DOUBLE.withName("f0"),
             C_LONG_LONG.withName("f1"),
             C_DOUBLE.withName("f2"),
-            C_INT.withName("f3"),
-            MemoryLayout.paddingLayout(4)
+            C_INT.withName("f3")
     ).withName("S1");
-    static final UnionLayout U1 = MemoryLayout.unionLayout(
+    static final UnionLayout U1 = paddedUnionLayout(
             C_SHORT.withName("f0"),
             C_LONG_LONG.withName("f1"),
             C_SHORT.withName("f2"),
-            MemoryLayout.sequenceLayout(4, MemoryLayout.sequenceLayout(3, C_CHAR)).withName("f3"),
-            MemoryLayout.paddingLayout(16)
+            MemoryLayout.sequenceLayout(4, MemoryLayout.sequenceLayout(3, C_CHAR)).withName("f3")
     ).withName("U1");
-    static final UnionLayout U17 = MemoryLayout.unionLayout(
+    static final UnionLayout U17 = paddedUnionLayout(
             C_CHAR.withName("f0"),
             C_CHAR.withName("f1"),
             C_LONG_LONG.withName("f2"),
             C_DOUBLE.withName("f3")
     ).withName("U17");
-    static final StructLayout S2 = MemoryLayout.structLayout(
+    static final StructLayout S2 = computePaddedStructLayout(
             U17.withName("f0"),
             MemoryLayout.sequenceLayout(4, C_LONG_LONG).withName("f1"),
-            C_SHORT.withName("f2"),
-            MemoryLayout.paddingLayout(6)
+            C_SHORT.withName("f2")
     ).withName("S2");
-    static final StructLayout S3 = MemoryLayout.structLayout(
+    static final StructLayout S3 = computePaddedStructLayout(
             C_FLOAT.withName("f0"),
             C_INT.withName("f1"),
             U1.withName("f2"),
             S2.withName("f3")
     ).withName("S3");
-    static final StructLayout S4 = MemoryLayout.structLayout(
+    static final StructLayout S4 = computePaddedStructLayout(
             MemoryLayout.sequenceLayout(2, C_SHORT).withName("f0"),
-            MemoryLayout.paddingLayout(4),
             S1.withName("f1")
     ).withName("S4");
-    static final StructLayout S5 = MemoryLayout.structLayout(
+    static final StructLayout S5 = computePaddedStructLayout(
             C_FLOAT.withName("f0"),
-            MemoryLayout.paddingLayout(4),
             C_POINTER.withName("f1"),
             S4.withName("f2")
     ).withName("S5");
-    static final StructLayout S6 = MemoryLayout.structLayout(
+    static final StructLayout S6 = computePaddedStructLayout(
             S5.withName("f0")
     ).withName("S6");
-    static final UnionLayout U2 = MemoryLayout.unionLayout(
+    static final UnionLayout U2 = paddedUnionLayout(
             C_FLOAT.withName("f0"),
             C_SHORT.withName("f1"),
             C_POINTER.withName("f2"),
             C_FLOAT.withName("f3")
     ).withName("U2");
-    static final StructLayout S7 = MemoryLayout.structLayout(
+    static final StructLayout S7 = computePaddedStructLayout(
             C_DOUBLE.withName("f0"),
             C_SHORT.withName("f1"),
             C_SHORT.withName("f2"),
-            MemoryLayout.paddingLayout(4),
             C_LONG_LONG.withName("f3")
     ).withName("S7");
-    static final UnionLayout U3 = MemoryLayout.unionLayout(
+    static final UnionLayout U3 = paddedUnionLayout(
             C_POINTER.withName("f0"),
             U2.withName("f1"),
             C_LONG_LONG.withName("f2"),
             S7.withName("f3")
     ).withName("U3");
-    static final UnionLayout U4 = MemoryLayout.unionLayout(
+    static final UnionLayout U4 = paddedUnionLayout(
             C_FLOAT.withName("f0")
     ).withName("U4");
-    static final UnionLayout U5 = MemoryLayout.unionLayout(
+    static final UnionLayout U5 = paddedUnionLayout(
             U3.withName("f0"),
             MemoryLayout.sequenceLayout(3, C_LONG_LONG).withName("f1"),
             U4.withName("f2"),
             C_FLOAT.withName("f3")
     ).withName("U5");
-    static final UnionLayout U6 = MemoryLayout.unionLayout(
+    static final UnionLayout U6 = paddedUnionLayout(
             C_SHORT.withName("f0"),
             C_FLOAT.withName("f1"),
             U5.withName("f2"),
             C_SHORT.withName("f3")
     ).withName("U6");
-    static final UnionLayout U7 = MemoryLayout.unionLayout(
+    static final UnionLayout U7 = paddedUnionLayout(
             C_SHORT.withName("f0")
     ).withName("U7");
-    static final StructLayout S8 = MemoryLayout.structLayout(
+    static final StructLayout S8 = computePaddedStructLayout(
             MemoryLayout.sequenceLayout(3, C_DOUBLE).withName("f0"),
             U7.withName("f1"),
-            MemoryLayout.paddingLayout(6),
             C_POINTER.withName("f2"),
             C_POINTER.withName("f3")
     ).withName("S8");
-    static final StructLayout S9 = MemoryLayout.structLayout(
+    static final StructLayout S9 = computePaddedStructLayout(
             C_CHAR.withName("f0"),
-            MemoryLayout.paddingLayout(7),
             MemoryLayout.sequenceLayout(2, C_DOUBLE).withName("f1"),
             C_CHAR.withName("f2"),
-            MemoryLayout.paddingLayout(7),
             S8.withName("f3")
     ).withName("S9");
-    static final UnionLayout U8 = MemoryLayout.unionLayout(
+    static final UnionLayout U8 = paddedUnionLayout(
             C_LONG_LONG.withName("f0"),
             C_POINTER.withName("f1"),
             S9.withName("f2")
     ).withName("U8");
-    static final UnionLayout U9 = MemoryLayout.unionLayout(
+    static final UnionLayout U9 = paddedUnionLayout(
             C_INT.withName("f0"),
             C_DOUBLE.withName("f1"),
             MemoryLayout.sequenceLayout(2, C_SHORT).withName("f2"),
             C_LONG_LONG.withName("f3")
     ).withName("U9");
-    static final UnionLayout U10 = MemoryLayout.unionLayout(
+    static final UnionLayout U10 = paddedUnionLayout(
             C_LONG_LONG.withName("f0"),
             U9.withName("f1"),
             C_CHAR.withName("f2"),
             C_FLOAT.withName("f3")
     ).withName("U10");
-    static final StructLayout S10 = MemoryLayout.structLayout(
+    static final StructLayout S10 = computePaddedStructLayout(
             MemoryLayout.sequenceLayout(4, C_DOUBLE).withName("f0")
     ).withName("S10");
-    static final UnionLayout U11 = MemoryLayout.unionLayout(
+    static final UnionLayout U11 = paddedUnionLayout(
             MemoryLayout.sequenceLayout(3, S10).withName("f0")
     ).withName("U11");
-    static final StructLayout S11 = MemoryLayout.structLayout(
+    static final StructLayout S11 = computePaddedStructLayout(
             C_SHORT.withName("f0"),
-            C_CHAR.withName("f1"),
-            MemoryLayout.paddingLayout(1)
+            C_CHAR.withName("f1")
     ).withName("S11");
-    static final UnionLayout U12 = MemoryLayout.unionLayout(
+    static final UnionLayout U12 = paddedUnionLayout(
             C_FLOAT.withName("f0"),
             S11.withName("f1"),
             C_CHAR.withName("f2"),
             C_CHAR.withName("f3")
     ).withName("U12");
-    static final StructLayout S12 = MemoryLayout.structLayout(
+    static final StructLayout S12 = computePaddedStructLayout(
             U12.withName("f0"),
             C_FLOAT.withName("f1")
     ).withName("S12");
-    static final UnionLayout U13 = MemoryLayout.unionLayout(
+    static final UnionLayout U13 = paddedUnionLayout(
             C_FLOAT.withName("f0"),
             S12.withName("f1")
     ).withName("U13");
-    static final UnionLayout U14 = MemoryLayout.unionLayout(
+    static final UnionLayout U14 = paddedUnionLayout(
             C_INT.withName("f0"),
             MemoryLayout.sequenceLayout(2, C_POINTER).withName("f1"),
             MemoryLayout.sequenceLayout(2, MemoryLayout.sequenceLayout(3, C_FLOAT)).withName("f2")
     ).withName("U14");
-    static final UnionLayout U15 = MemoryLayout.unionLayout(
+    static final UnionLayout U15 = paddedUnionLayout(
             C_POINTER.withName("f0"),
             C_LONG_LONG.withName("f1"),
             MemoryLayout.sequenceLayout(1, C_DOUBLE).withName("f2"),
             C_LONG_LONG.withName("f3")
     ).withName("U15");
-    static final StructLayout S13 = MemoryLayout.structLayout(
+    static final StructLayout S13 = computePaddedStructLayout(
             C_INT.withName("f0"),
             C_CHAR.withName("f1"),
-            MemoryLayout.paddingLayout(3),
             C_POINTER.withName("f2"),
-            C_CHAR.withName("f3"),
-            MemoryLayout.paddingLayout(7)
+            C_CHAR.withName("f3")
     ).withName("S13");
-    static final StructLayout S14 = MemoryLayout.structLayout(
+    static final StructLayout S14 = computePaddedStructLayout(
             C_LONG_LONG.withName("f0")
     ).withName("S14");
-    static final UnionLayout U16 = MemoryLayout.unionLayout(
+    static final UnionLayout U16 = paddedUnionLayout(
             MemoryLayout.sequenceLayout(4, C_SHORT).withName("f0"),
             C_INT.withName("f1"),
             S13.withName("f2"),
             S14.withName("f3")
     ).withName("U16");
-    static final StructLayout S15 = MemoryLayout.structLayout(
+    static final StructLayout S15 = computePaddedStructLayout(
             U16.withName("f0"),
             C_FLOAT.withName("f1"),
             C_INT.withName("f2"),

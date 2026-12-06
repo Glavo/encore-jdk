@@ -33,7 +33,7 @@ void MacroAssembler::int3() {
 
 #ifndef _LP64
 //  The current scheme to accelerate access to the thread
-//  pointer is to store the current thread in the os_exception_wrapper
+//  pointer is to store the current thread in the shared SEH wrapper
 //  and reference the current thread from stubs and compiled code
 //  via the FS register.  FS[0] contains a pointer to the structured
 //  exception block which is actually a stack address.  The first time
