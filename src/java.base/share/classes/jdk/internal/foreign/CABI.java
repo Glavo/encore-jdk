@@ -35,6 +35,8 @@ import static java.lang.foreign.ValueLayout.ADDRESS;
 
 public enum CABI {
     SYS_V,
+    SYS_V_X86,
+    WIN_X86,
     WIN_64,
     LINUX_AARCH_64,
     MAC_OS_AARCH_64,
@@ -61,7 +63,13 @@ public enum CABI {
             long addressSize = ADDRESS.byteSize();
             // might be running in a 32-bit VM on a 64-bit platform.
             // addressSize will be correctly 32
-            if ((arch.equals("amd64") || arch.equals("x86_64")) && addressSize == 8) {
+            if (addressSize == 4 && (arch.equals("x86") || arch.equals("i386"))) {
+                if (OperatingSystem.isWindows()) {
+                    return WIN_X86;
+                } else if (OperatingSystem.isLinux()) {
+                    return SYS_V_X86;
+                }
+            } else if ((arch.equals("amd64") || arch.equals("x86_64")) && addressSize == 8) {
                 if (OperatingSystem.isWindows()) {
                     return WIN_64;
                 } else {

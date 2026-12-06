@@ -24,7 +24,7 @@
 #ifndef TEST_LIB_NATIVE_EXPORT_H
 #define TEST_LIB_NATIVE_EXPORT_H
 
-#ifdef _WIN64
+#ifdef _WIN32
   #define EXPORT __declspec(dllexport)
 #elif defined(__GNUC__)
   #define EXPORT __attribute__((visibility("default")))

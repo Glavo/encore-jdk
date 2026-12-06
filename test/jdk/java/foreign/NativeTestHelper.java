@@ -131,24 +131,28 @@ public class NativeTestHelper {
 
     // Common layout shared by some tests
     // struct S_PDI { void* p0; double p1; int p2; };
-    public static final MemoryLayout S_PDI_LAYOUT = switch ((int) ValueLayout.ADDRESS.byteSize()) {
-        case 8 -> MemoryLayout.structLayout(
-            C_POINTER.withName("p0"),
-            C_DOUBLE.withName("p1"),
-            C_INT.withName("p2"),
-            MemoryLayout.paddingLayout(4));
-        case 4 -> MemoryLayout.structLayout(
-            C_POINTER.withName("p0"),
-            C_DOUBLE.withName("p1"),
-            C_INT.withName("p2"));
-        default -> throw new UnsupportedOperationException("Unsupported address size");
-    };
+    public static final MemoryLayout S_PDI_LAYOUT = pointerDoubleIntLayout();
+
+    private static StructLayout pointerDoubleIntLayout() {
+        var members = new ArrayList<MemoryLayout>();
+        members.add(C_POINTER.withName("p0"));
+        if (C_POINTER.byteSize() < C_DOUBLE.byteAlignment()) {
+            members.add(MemoryLayout.paddingLayout(C_DOUBLE.byteAlignment() - C_POINTER.byteSize()));
+        }
+        members.add(C_DOUBLE.withName("p1"));
+        members.add(C_INT.withName("p2"));
+        long alignment = Math.max(C_POINTER.byteAlignment(), C_DOUBLE.byteAlignment());
+        if (alignment > C_INT.byteSize()) {
+            members.add(MemoryLayout.paddingLayout(alignment - C_INT.byteSize()));
+        }
+        return MemoryLayout.structLayout(members.toArray(MemoryLayout[]::new));
+    }
 
     private static final MethodHandle FREE = LINKER.downcallHandle(
             LINKER.defaultLookup().find("free").get(), FunctionDescriptor.ofVoid(C_POINTER));
 
     private static final MethodHandle MALLOC = LINKER.downcallHandle(
-            LINKER.defaultLookup().find("malloc").get(), FunctionDescriptor.of(C_POINTER, C_LONG_LONG));
+            LINKER.defaultLookup().find("malloc").get(), FunctionDescriptor.of(C_POINTER, C_SIZE_T));
 
     public static void freeMemory(MemorySegment address) {
         try {
@@ -160,6 +164,12 @@ public class NativeTestHelper {
 
     public static MemorySegment allocateMemory(long size) {
         try {
+            if (C_SIZE_T.carrier() == int.class) {
+                if (size != Integer.toUnsignedLong((int) size)) {
+                    throw new IllegalArgumentException("size_t overflow: " + size);
+                }
+                return (MemorySegment) MALLOC.invokeExact((int) size);
+            }
             return (MemorySegment) MALLOC.invokeExact(size);
         } catch (Throwable ex) {
             throw new IllegalStateException(ex);

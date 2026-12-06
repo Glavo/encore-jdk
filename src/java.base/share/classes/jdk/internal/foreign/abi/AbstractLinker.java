@@ -37,6 +37,8 @@ import jdk.internal.foreign.abi.riscv64.linux.LinuxRISCV64Linker;
 import jdk.internal.foreign.abi.s390.linux.LinuxS390Linker;
 import jdk.internal.foreign.abi.x64.sysv.SysVx64Linker;
 import jdk.internal.foreign.abi.x64.windows.Windowsx64Linker;
+import jdk.internal.foreign.abi.x86.sysv.SysVx86Linker;
+import jdk.internal.foreign.abi.x86.windows.Windowsx86Linker;
 import jdk.internal.foreign.layout.AbstractLayout;
 import jdk.internal.reflect.CallerSensitive;
 import jdk.internal.reflect.Reflection;
@@ -65,6 +67,7 @@ public abstract sealed class AbstractLinker implements Linker permits LinuxAArch
                                                                       Windowsx64Linker, AixPPC64Linker,
                                                                       LinuxPPC64Linker, LinuxPPC64leLinker,
                                                                       LinuxRISCV64Linker, LinuxS390Linker,
+                                                                      SysVx86Linker, Windowsx86Linker,
                                                                       FallbackLinker {
 
     public interface UpcallStubFactory {

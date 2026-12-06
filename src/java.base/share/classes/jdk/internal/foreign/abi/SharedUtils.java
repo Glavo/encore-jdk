@@ -40,6 +40,8 @@ import jdk.internal.foreign.abi.riscv64.linux.LinuxRISCV64Linker;
 import jdk.internal.foreign.abi.s390.linux.LinuxS390Linker;
 import jdk.internal.foreign.abi.x64.sysv.SysVx64Linker;
 import jdk.internal.foreign.abi.x64.windows.Windowsx64Linker;
+import jdk.internal.foreign.abi.x86.sysv.SysVx86Linker;
+import jdk.internal.foreign.abi.x86.windows.Windowsx86Linker;
 import jdk.internal.vm.annotation.ForceInline;
 
 import java.lang.foreign.AddressLayout;
@@ -240,6 +242,8 @@ public final class SharedUtils {
 
     public static Linker getSystemLinker() {
         return switch (CABI.current()) {
+            case SYS_V_X86 -> SysVx86Linker.getInstance();
+            case WIN_X86 -> Windowsx86Linker.getInstance();
             case WIN_64 -> Windowsx64Linker.getInstance();
             case SYS_V -> SysVx64Linker.getInstance();
             case LINUX_AARCH_64 -> LinuxAArch64Linker.getInstance();

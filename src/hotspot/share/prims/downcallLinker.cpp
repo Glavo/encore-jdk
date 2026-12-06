@@ -25,7 +25,7 @@
 #include "runtime/interfaceSupport.inline.hpp"
 
 #include <cerrno>
-#ifdef _WIN64
+#ifdef _WIN32
 #include <Windows.h>
 #include <Winsock2.h>
 #endif
@@ -39,7 +39,7 @@ JVM_LEAF(void, DowncallLinker::capture_state(int32_t* value_ptr, int captured_st
     WSA_GET_LAST_ERROR = 1 << 1,
     ERRNO = 1 << 2
   };
-#ifdef _WIN64
+#ifdef _WIN32
   if (captured_state_mask & GET_LAST_ERROR) {
     *value_ptr = GetLastError();
   }

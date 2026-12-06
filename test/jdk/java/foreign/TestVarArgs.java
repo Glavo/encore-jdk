@@ -177,8 +177,9 @@ public class TestVarArgs extends CallGeneratorHelper {
         MemoryLayout layout = varArg.layout;
         MethodHandle getter = varArg.getter;
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment seg = ptr.asSlice(0, layout)
-                    .reinterpret(arena, null);
+            // Win32 can provide only word alignment for a va_arg temporary.
+            MemorySegment seg = arena.allocate(layout);
+            seg.copyFrom(ptr.asSlice(0, layout.byteSize()));
             Object obj = getter.invoke(seg);
             varArg.check(obj);
         } catch (Throwable e) {

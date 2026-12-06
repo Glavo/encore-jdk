@@ -45,20 +45,13 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import static java.lang.foreign.MemoryLayout.PathElement.groupElement;
-import static java.lang.foreign.ValueLayout.JAVA_DOUBLE;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static org.testng.Assert.*;
 
 public class TestCaptureCallState extends NativeTestHelper {
 
     static {
         System.loadLibrary("CaptureCallState");
-        if (IS_WINDOWS) {
-            String system32 = System.getenv("SystemRoot") + "\\system32";
-            System.load(system32 + "\\Kernel32.dll");
-            System.load(system32 + "\\Ws2_32.dll");
-        }
     }
 
     // Basic sanity tests around Java API contracts
@@ -130,26 +123,26 @@ public class TestCaptureCallState extends NativeTestHelper {
                     "errno", o -> {}, critical));
             cases.add(new SaveValuesCase("set_errno_I", FunctionDescriptor.of(JAVA_INT, JAVA_INT),
                     "errno", o -> assertEquals((int) o, 42), critical));
-            cases.add(new SaveValuesCase("set_errno_D", FunctionDescriptor.of(JAVA_DOUBLE, JAVA_INT),
+            cases.add(new SaveValuesCase("set_errno_D", FunctionDescriptor.of(C_DOUBLE, JAVA_INT),
                     "errno", o -> assertEquals((double) o, 42.0), critical));
 
-            cases.add(structCase("SL", Map.of(JAVA_LONG.withName("x"), 42L), critical));
-            cases.add(structCase("SLL", Map.of(JAVA_LONG.withName("x"), 42L,
-                    JAVA_LONG.withName("y"), 42L), critical));
-            cases.add(structCase("SLLL", Map.of(JAVA_LONG.withName("x"), 42L,
-                    JAVA_LONG.withName("y"), 42L,
-                    JAVA_LONG.withName("z"), 42L), critical));
-            cases.add(structCase("SD", Map.of(JAVA_DOUBLE.withName("x"), 42D), critical));
-            cases.add(structCase("SDD", Map.of(JAVA_DOUBLE.withName("x"), 42D,
-                    JAVA_DOUBLE.withName("y"), 42D), critical));
-            cases.add(structCase("SDDD", Map.of(JAVA_DOUBLE.withName("x"), 42D,
-                    JAVA_DOUBLE.withName("y"), 42D,
-                    JAVA_DOUBLE.withName("z"), 42D), critical));
+            cases.add(structCase("SL", Map.of(C_LONG_LONG.withName("x"), 42L), critical));
+            cases.add(structCase("SLL", Map.of(C_LONG_LONG.withName("x"), 42L,
+                    C_LONG_LONG.withName("y"), 42L), critical));
+            cases.add(structCase("SLLL", Map.of(C_LONG_LONG.withName("x"), 42L,
+                    C_LONG_LONG.withName("y"), 42L,
+                    C_LONG_LONG.withName("z"), 42L), critical));
+            cases.add(structCase("SD", Map.of(C_DOUBLE.withName("x"), 42D), critical));
+            cases.add(structCase("SDD", Map.of(C_DOUBLE.withName("x"), 42D,
+                    C_DOUBLE.withName("y"), 42D), critical));
+            cases.add(structCase("SDDD", Map.of(C_DOUBLE.withName("x"), 42D,
+                    C_DOUBLE.withName("y"), 42D,
+                    C_DOUBLE.withName("z"), 42D), critical));
 
             if (IS_WINDOWS) {
-                cases.add(new SaveValuesCase("SetLastError", FunctionDescriptor.ofVoid(JAVA_INT),
+                cases.add(new SaveValuesCase("set_last_error", FunctionDescriptor.ofVoid(JAVA_INT),
                         "GetLastError", o -> {}, critical));
-                cases.add(new SaveValuesCase("WSASetLastError", FunctionDescriptor.ofVoid(JAVA_INT),
+                cases.add(new SaveValuesCase("set_wsa_last_error", FunctionDescriptor.ofVoid(JAVA_INT),
                         "WSAGetLastError", o -> {}, critical));
             }
         }

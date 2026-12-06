@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2025, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -21,20 +21,9 @@
  * questions.
  */
 
-#include "code/vmreg.hpp"
-#include "prims/foreignGlobals.hpp"
-#include "utilities/debug.hpp"
-
-class MacroAssembler;
-
-bool ForeignGlobals::is_foreign_linker_supported() {
-  return false;
-}
-
-const ABIDescriptor ForeignGlobals::parse_abi_descriptor(jobject jabi) {
-  Unimplemented();
-  return {};
-}
+#include "prims/foreignGlobals.inline.hpp"
+#include "runtime/sharedRuntime.hpp"
+#include "utilities/formatBuffer.hpp"
 
 int RegSpiller::pd_reg_size(VMStorage reg) {
   Unimplemented();

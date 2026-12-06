@@ -25,6 +25,19 @@
 
 #include "export.h"
 
+#ifdef _WIN32
+#include <winsock2.h>
+#include <windows.h>
+
+EXPORT void set_last_error(int value) {
+    SetLastError(value);
+}
+
+EXPORT void set_wsa_last_error(int value) {
+    WSASetLastError(value);
+}
+#endif
+
 EXPORT void set_errno_V(int value) {
     errno = value;
 }
