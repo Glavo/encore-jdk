@@ -1049,11 +1049,6 @@ void VM_Version::get_processor_features() {
     FLAG_SET_DEFAULT(UseAVX, use_avx_limit);
   }
 
-#ifndef _LP64
-  // IA-32 has no C2 Float16 constant loads or constant-folding stubs.
-  _features.clear_feature(CPU_AVX512_FP16);
-#endif
-
   if (UseAVX < 3) {
     _features.clear_feature(CPU_AVX512F);
     _features.clear_feature(CPU_AVX512DQ);

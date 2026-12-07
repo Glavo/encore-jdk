@@ -2907,6 +2907,16 @@ operand rxmm0() %{
 // in the ADLC because operands constitute user defined types which are used in
 // instruction definitions.
 
+// Half Float Immediate
+operand immH()
+%{
+  match(ConH);
+
+  op_cost(15);
+  format %{ %}
+  interface(CONST_INTER);
+%}
+
 // Vectors
 
 // Dummy generic vector class. Should be used for all vector operands.
@@ -4310,7 +4320,6 @@ instruct vReplS_reg(vec dst, rRegI src) %{
   ins_pipe( pipe_slow );
 %}
 
-#ifdef _LP64
 instruct ReplHF_imm(vec dst, immH con, rRegI rtmp) %{
   match(Set dst (Replicate con));
   effect(TEMP rtmp);
@@ -4337,7 +4346,6 @@ instruct ReplHF_reg(vec dst, regF src, rRegI rtmp) %{
   %}
   ins_pipe( pipe_slow );
 %}
-#endif
 
 instruct ReplS_mem(vec dst, memory mem) %{
   predicate(UseAVX >= 2 && Matcher::vector_element_basic_type(n) == T_SHORT);
@@ -10861,6 +10869,16 @@ instruct vector_selectfrom_twovectors_reg_evex(vec index, vec src1, vec src2)
     int vlen_enc = vector_length_encoding(this);
     BasicType bt = Matcher::vector_element_basic_type(this);
     __ select_from_two_vectors_evex(bt, $index$$XMMRegister, $src1$$XMMRegister, $src2$$XMMRegister, vlen_enc);
+  %}
+  ins_pipe(pipe_slow);
+%}
+
+instruct loadConH(regF dst, immH con) %{
+  match(Set dst con);
+  ins_cost(125);
+  format %{ "movss   $dst, [$constantaddress]\t# load from constant table: halffloat=$con" %}
+  ins_encode %{
+    __ movflt($dst$$XMMRegister, $constantaddress($con));
   %}
   ins_pipe(pipe_slow);
 %}

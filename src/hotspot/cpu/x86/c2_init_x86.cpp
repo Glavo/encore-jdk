@@ -42,21 +42,19 @@ void Compile::pd_compiler2_init() {
 #endif // AMD64
 
   if (UseAVX < 3) {
-    int delta = XMMRegister::max_slots_per_register * XMMRegister::number_of_registers;
     int bottom = ConcreteRegisterImpl::max_fpr;
-    int top = bottom + delta;
-    int middle = bottom + (delta / 2);
     int xmm_slots = XMMRegister::max_slots_per_register;
+    int available_end = bottom + xmm_slots * XMMRegister::available_xmm_registers();
     int lower = xmm_slots / 2;
     // mark bad every register that we cannot get to if AVX less than 3, we have all slots in the array
     // Note: vm2opto is allocated to ConcreteRegisterImpl::number_of_registers
-    for (int i = bottom; i < middle; i += xmm_slots) {
+    for (int i = bottom; i < available_end; i += xmm_slots) {
       for (OptoReg::Name j = OptoReg::Name(i + lower); j<OptoReg::Name(i + xmm_slots); j = OptoReg::add(j, 1)) {
         OptoReg::invalidate(j);
       }
     }
-    // mark the upper zmm bank bad and all the mask registers bad in this case
-    for (OptoReg::Name i = OptoReg::Name(middle); i<OptoReg::Name(_last_Mach_Reg - 1); i = OptoReg::add(i, 1)) {
+    // Invalidate unavailable vector registers and all mask registers.
+    for (OptoReg::Name i = OptoReg::Name(available_end); i < ConcreteRegisterImpl::max_kpr; i = OptoReg::add(i, 1)) {
       OptoReg::invalidate(i);
     }
   }

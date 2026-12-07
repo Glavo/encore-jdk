@@ -32,6 +32,7 @@ import java.lang.ref.SoftReference;
 import java.lang.ref.WeakReference;
 import java.util.concurrent.ThreadLocalRandom;
 import jdk.test.lib.Asserts;
+import jdk.test.lib.Platform;
 
 /**
  * @test
@@ -96,15 +97,19 @@ public class TestG1BarrierGeneration {
 
     public static void main(String[] args) {
         TestFramework framework = new TestFramework();
-        Scenario[] scenarios = new Scenario[2*2];
+        int oopModes = Platform.is64bit() ? 2 : 1;
+        Scenario[] scenarios = new Scenario[oopModes * 2];
         int scenarioIndex = 0;
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < oopModes; i++) {
             for (int j = 0; j < 2; j++) {
                 scenarios[scenarioIndex] =
                     new Scenario(scenarioIndex,
+                                 "-XX:+UseG1GC",
                                  "-XX:CompileCommand=inline,java.lang.ref.*::*",
-                                 "-XX:" + (i == 0 ? "-" : "+") + "UseCompressedOops",
                                  "-XX:" + (j == 0 ? "-" : "+") + "ReduceInitialCardMarks");
+                if (Platform.is64bit()) {
+                    scenarios[scenarioIndex].addFlags("-XX:" + (i == 0 ? "-" : "+") + "UseCompressedOops");
+                }
                 scenarioIndex++;
             }
         }

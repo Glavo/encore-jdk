@@ -451,8 +451,6 @@ void BarrierSetAssembler::check_oop(MacroAssembler* masm, Register obj, Register
 
 #ifdef COMPILER2
 
-#ifdef _LP64
-
 OptoReg::Name BarrierSetAssembler::refine_register(const Node* node, OptoReg::Name opto_reg) {
   if (!OptoReg::is_reg(opto_reg)) {
     return OptoReg::Bad;
@@ -537,8 +535,8 @@ void SaveLiveRegisters::xmm_register_restore(const XMMRegisterData& reg_data) {
 }
 
 void SaveLiveRegisters::gp_register_save(Register reg) {
-  _spill_offset -= 8;
-  __ movq(Address(rsp, _spill_offset), reg);
+  _spill_offset -= wordSize;
+  __ movptr(Address(rsp, _spill_offset), reg);
 }
 
 void SaveLiveRegisters::opmask_register_save(KRegister reg) {
@@ -547,8 +545,8 @@ void SaveLiveRegisters::opmask_register_save(KRegister reg) {
 }
 
 void SaveLiveRegisters::gp_register_restore(Register reg) {
-  __ movq(reg, Address(rsp, _spill_offset));
-  _spill_offset += 8;
+  __ movptr(reg, Address(rsp, _spill_offset));
+  _spill_offset += wordSize;
 }
 
 void SaveLiveRegisters::opmask_register_restore(KRegister reg) {
@@ -563,6 +561,7 @@ void SaveLiveRegisters::initialize(BarrierStubC2* stub) {
   caller_saved.Insert(OptoReg::as_OptoReg(rax->as_VMReg()));
   caller_saved.Insert(OptoReg::as_OptoReg(rcx->as_VMReg()));
   caller_saved.Insert(OptoReg::as_OptoReg(rdx->as_VMReg()));
+#ifdef _LP64
   caller_saved.Insert(OptoReg::as_OptoReg(rsi->as_VMReg()));
   caller_saved.Insert(OptoReg::as_OptoReg(rdi->as_VMReg()));
   caller_saved.Insert(OptoReg::as_OptoReg(r8->as_VMReg()));
@@ -589,6 +588,8 @@ void SaveLiveRegisters::initialize(BarrierStubC2* stub) {
     caller_saved.Insert(OptoReg::as_OptoReg(r31->as_VMReg()));
   }
 
+#endif
+
   int gp_spill_size = 0;
   int opmask_spill_size = 0;
   int xmm_spill_size = 0;
@@ -602,8 +603,12 @@ void SaveLiveRegisters::initialize(BarrierStubC2* stub) {
     if (vm_reg->is_Register()) {
       if (caller_saved.Member(opto_reg)) {
         _gp_registers.append(vm_reg->as_Register());
-        gp_spill_size += 8;
+        gp_spill_size += wordSize;
       }
+#ifndef _LP64
+    } else if (vm_reg->is_FloatRegister()) {
+      _save_x87 = true;
+#endif
     } else if (vm_reg->is_KRegister()) {
       // All opmask registers are caller saved, thus spill the ones
       // which are live.
@@ -638,10 +643,11 @@ void SaveLiveRegisters::initialize(BarrierStubC2* stub) {
   _xmm_registers.sort(xmm_compare_register_size);
 
   // On Windows, the caller reserves stack space for spilling register arguments
-  const int arg_spill_size = frame::arg_reg_save_area_bytes;
+  const int arg_spill_size = LP64_ONLY(frame::arg_reg_save_area_bytes) NOT_LP64(0);
 
   // Stack pointer must be 16 bytes aligned for the call
-  _spill_offset = _spill_size = align_up(xmm_spill_size + gp_spill_size + opmask_spill_size + arg_spill_size, 16);
+  _spill_offset = _spill_size = align_up(xmm_spill_size + gp_spill_size + opmask_spill_size + arg_spill_size
+                                       NOT_LP64(+ (_save_x87 ? FPUStateSizeInWords * wordSize : 0)), 16);
 }
 
 SaveLiveRegisters::SaveLiveRegisters(MacroAssembler* masm, BarrierStubC2* stub)
@@ -693,6 +699,14 @@ SaveLiveRegisters::SaveLiveRegisters(MacroAssembler* masm, BarrierStubC2* stub)
     __ vzeroupper();
   }
 
+#ifndef _LP64
+  if (_save_x87) {
+    _spill_offset -= FPUStateSizeInWords * wordSize;
+    __ fnsave(Address(rsp, _spill_offset));
+    __ fwait();
+  }
+#endif
+
   // Save general purpose registers
   for (int i = 0; i < _gp_registers.length(); i++) {
     gp_register_save(_gp_registers.at(i));
@@ -715,6 +729,13 @@ SaveLiveRegisters::~SaveLiveRegisters() {
     gp_register_restore(_gp_registers.at(i));
   }
 
+#ifndef _LP64
+  if (_save_x87) {
+    __ frstor(Address(rsp, _spill_offset));
+    _spill_offset += FPUStateSizeInWords * wordSize;
+  }
+#endif
+
   __ vzeroupper();
 
   // Restore XMM/YMM/ZMM registers
@@ -727,13 +748,5 @@ SaveLiveRegisters::~SaveLiveRegisters() {
     __ addptr(rsp, _spill_size);
   }
 }
-
-#else // !_LP64
-
-OptoReg::Name BarrierSetAssembler::refine_register(const Node* node, OptoReg::Name opto_reg) {
-  Unimplemented(); // This must be implemented to support late barrier expansion.
-}
-
-#endif // _LP64
 
 #endif // COMPILER2

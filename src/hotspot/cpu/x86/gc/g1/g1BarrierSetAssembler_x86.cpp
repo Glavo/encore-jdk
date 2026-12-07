@@ -360,13 +360,13 @@ void G1BarrierSetAssembler::g1_write_barrier_post(MacroAssembler* masm,
 
 #if defined(COMPILER2)
 
-static void generate_c2_barrier_runtime_call(MacroAssembler* masm, G1BarrierStubC2* stub, const Register arg, const address runtime_path) {
-#ifdef _LP64
+static void generate_c2_barrier_runtime_call(MacroAssembler* masm, G1BarrierStubC2* stub, const Register arg, const Register thread, const address runtime_path) {
   SaveLiveRegisters save_registers(masm, stub);
+#ifdef _LP64
   if (c_rarg0 != arg) {
     __ mov(c_rarg0, arg);
   }
-  __ mov(c_rarg1, r15_thread);
+  __ mov(c_rarg1, thread);
   // rax is a caller-saved, non-argument-passing register, so it does not
   // interfere with c_rarg0 or c_rarg1. If it contained any live value before
   // entering this stub, it is saved at this point, and restored after the
@@ -374,7 +374,12 @@ static void generate_c2_barrier_runtime_call(MacroAssembler* masm, G1BarrierStub
   // either case, it is safe to use it here as a call scratch register.
   __ call(RuntimeAddress(runtime_path), rax);
 #else
-  Unimplemented();
+  // The compiled frame and register spill area are both 16-byte aligned.
+  __ subptr(rsp, 16);
+  __ movptr(Address(rsp, 0), arg);
+  __ movptr(Address(rsp, wordSize), thread);
+  __ call(RuntimeAddress(runtime_path));
+  __ addptr(rsp, 16);
 #endif // _LP64
 }
 
@@ -394,6 +399,7 @@ void G1BarrierSetAssembler::g1_write_barrier_pre_c2(MacroAssembler* masm,
 
   stub->initialize_registers(obj, pre_val, thread, tmp);
 
+  NOT_LP64(__ get_thread(thread);)
   generate_pre_barrier_fast_path(masm, thread);
   // If marking is active (*(mark queue active address) != 0), jump to stub (slow path)
   __ jcc(Assembler::notEqual, *stub->entry());
@@ -415,7 +421,7 @@ void G1BarrierSetAssembler::generate_c2_pre_barrier_stub(MacroAssembler* masm,
   generate_pre_barrier_slow_path(masm, obj, pre_val, thread, tmp, *stub->continuation(), runtime);
 
   __ bind(runtime);
-  generate_c2_barrier_runtime_call(masm, stub, pre_val, CAST_FROM_FN_PTR(address, G1BarrierSetRuntime::write_ref_field_pre_entry));
+  generate_c2_barrier_runtime_call(masm, stub, pre_val, thread, CAST_FROM_FN_PTR(address, G1BarrierSetRuntime::write_ref_field_pre_entry));
   __ jmp(*stub->continuation());
 }
 
@@ -450,10 +456,11 @@ void G1BarrierSetAssembler::generate_c2_post_barrier_stub(MacroAssembler* masm,
   assert(stub->tmp3() == noreg, "not needed in this platform");
 
   __ bind(*stub->entry());
+  NOT_LP64(__ get_thread(thread);)
   generate_post_barrier_slow_path(masm, thread, tmp, tmp2, *stub->continuation(), runtime);
 
   __ bind(runtime);
-  generate_c2_barrier_runtime_call(masm, stub, tmp, CAST_FROM_FN_PTR(address, G1BarrierSetRuntime::write_ref_field_post_entry));
+  generate_c2_barrier_runtime_call(masm, stub, tmp, thread, CAST_FROM_FN_PTR(address, G1BarrierSetRuntime::write_ref_field_post_entry));
   __ jmp(*stub->continuation());
 }
 

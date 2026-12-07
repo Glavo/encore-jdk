@@ -114,8 +114,6 @@ public:
 
 #ifdef COMPILER2
 
-#ifdef _LP64
-
 // This class saves and restores the registers that need to be preserved across
 // the runtime call represented by a given C2 barrier stub. Use as follows:
 // {
@@ -143,6 +141,10 @@ private:
   int                            _spill_size;
   int                            _spill_offset;
 
+#ifndef _LP64
+  bool _save_x87 = false;
+#endif
+
   static int xmm_compare_register_size(XMMRegisterData* left, XMMRegisterData* right);
   static int xmm_slot_size(OptoReg::Name opto_reg);
   static uint xmm_ideal_reg_for_size(int reg_size);
@@ -159,8 +161,6 @@ public:
   SaveLiveRegisters(MacroAssembler* masm, BarrierStubC2* stub);
   ~SaveLiveRegisters();
 };
-
-#endif // _LP64
 
 #endif // COMPILER2
 

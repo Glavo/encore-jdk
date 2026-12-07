@@ -21,57 +21,6 @@
 // questions.
 //
 
-source_hpp %{
-
-#include "gc/g1/c2/g1BarrierSetC2.hpp"
-#include "gc/shared/gc_globals.hpp"
-
-%}
-
-source %{
-
-#include "gc/g1/g1BarrierSetAssembler_x86.hpp"
-#include "gc/g1/g1BarrierSetRuntime.hpp"
-
-static void write_barrier_pre(MacroAssembler* masm,
-                              const MachNode* node,
-                              Register obj,
-                              Register pre_val,
-                              Register tmp,
-                              RegSet preserve = RegSet(),
-                              RegSet no_preserve = RegSet()) {
-  if (!G1PreBarrierStubC2::needs_barrier(node)) {
-    return;
-  }
-  Assembler::InlineSkippedInstructionsCounter skip_counter(masm);
-  G1BarrierSetAssembler* g1_asm = static_cast<G1BarrierSetAssembler*>(BarrierSet::barrier_set()->barrier_set_assembler());
-  G1PreBarrierStubC2* const stub = G1PreBarrierStubC2::create(node);
-  for (RegSetIterator<Register> reg = preserve.begin(); *reg != noreg; ++reg) {
-    stub->preserve(*reg);
-  }
-  for (RegSetIterator<Register> reg = no_preserve.begin(); *reg != noreg; ++reg) {
-    stub->dont_preserve(*reg);
-  }
-  g1_asm->g1_write_barrier_pre_c2(masm, obj, pre_val, r15_thread, tmp, stub);
-}
-
-static void write_barrier_post(MacroAssembler* masm,
-                               const MachNode* node,
-                               Register store_addr,
-                               Register new_val,
-                               Register tmp1,
-                               Register tmp2) {
-  if (!G1PostBarrierStubC2::needs_barrier(node)) {
-    return;
-  }
-  Assembler::InlineSkippedInstructionsCounter skip_counter(masm);
-  G1BarrierSetAssembler* g1_asm = static_cast<G1BarrierSetAssembler*>(BarrierSet::barrier_set()->barrier_set_assembler());
-  G1PostBarrierStubC2* const stub = G1PostBarrierStubC2::create(node);
-  g1_asm->g1_write_barrier_post_c2(masm, store_addr, new_val, r15_thread, tmp1, tmp2, stub);
-}
-
-%}
-
 instruct g1StoreP(memory mem, any_RegP src, rRegP tmp1, rRegP tmp2, rRegP tmp3, rFlagsReg cr)
 %{
   predicate(UseG1GC && n->as_Store()->barrier_data() != 0);
@@ -86,13 +35,13 @@ instruct g1StoreP(memory mem, any_RegP src, rRegP tmp1, rRegP tmp2, rRegP tmp3, 
     // instance, from static initializations of large String arrays.
     // The same holds for g1StoreN and g1EncodePAndStoreN.
     __ lea($tmp1$$Register, $mem$$Address);
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       $tmp1$$Register /* obj */,
                       $tmp2$$Register /* pre_val */,
                       $tmp3$$Register /* tmp */,
                       RegSet::of($tmp1$$Register, $src$$Register) /* preserve */);
     __ movq(Address($tmp1$$Register, 0), $src$$Register);
-    write_barrier_post(masm, this,
+    write_barrier_post(masm, this, r15_thread,
                        $tmp1$$Register /* store_addr */,
                        $src$$Register /* new_val */,
                        $tmp3$$Register /* tmp1 */,
@@ -110,7 +59,7 @@ instruct g1StoreN(memory mem, rRegN src, rRegP tmp1, rRegP tmp2, rRegP tmp3, rFl
   format %{ "movl    $mem, $src\t# ptr" %}
   ins_encode %{
     __ lea($tmp1$$Register, $mem$$Address);
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       $tmp1$$Register /* obj */,
                       $tmp2$$Register /* pre_val */,
                       $tmp3$$Register /* tmp */,
@@ -124,7 +73,7 @@ instruct g1StoreN(memory mem, rRegN src, rRegP tmp1, rRegP tmp2, rRegP tmp3, rFl
         __ decode_heap_oop_not_null($tmp2$$Register);
       }
     }
-    write_barrier_post(masm, this,
+    write_barrier_post(masm, this, r15_thread,
                        $tmp1$$Register /* store_addr */,
                        $tmp2$$Register /* new_val */,
                        $tmp3$$Register /* tmp1 */,
@@ -143,7 +92,7 @@ instruct g1EncodePAndStoreN(memory mem, any_RegP src, rRegP tmp1, rRegP tmp2, rR
             "movl   $mem, $src\t# ptr" %}
   ins_encode %{
     __ lea($tmp1$$Register, $mem$$Address);
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       $tmp1$$Register /* obj */,
                       $tmp2$$Register /* pre_val */,
                       $tmp3$$Register /* tmp */,
@@ -155,7 +104,7 @@ instruct g1EncodePAndStoreN(memory mem, any_RegP src, rRegP tmp1, rRegP tmp2, rR
       __ encode_heap_oop_not_null($tmp2$$Register);
     }
     __ movl(Address($tmp1$$Register, 0), $tmp2$$Register);
-    write_barrier_post(masm, this,
+    write_barrier_post(masm, this, r15_thread,
                        $tmp1$$Register /* store_addr */,
                        $src$$Register /* new_val */,
                        $tmp3$$Register /* tmp1 */,
@@ -176,7 +125,7 @@ instruct g1CompareAndExchangeP(indirect mem, rRegP newval, rRegP tmp1, rRegP tmp
     // Pass $oldval to the pre-barrier (instead of loading from $mem), because
     // $oldval is the only value that can be overwritten.
     // The same holds for g1CompareAndSwapP.
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       noreg /* obj */,
                       $oldval$$Register /* pre_val */,
                       $tmp3$$Register /* tmp */,
@@ -184,7 +133,7 @@ instruct g1CompareAndExchangeP(indirect mem, rRegP newval, rRegP tmp1, rRegP tmp
     __ movq($tmp1$$Register, $newval$$Register);
     __ lock();
     __ cmpxchgq($tmp1$$Register, Address($mem$$Register, 0));
-    write_barrier_post(masm, this,
+    write_barrier_post(masm, this, r15_thread,
                        $mem$$Register /* store_addr */,
                        $tmp1$$Register /* new_val */,
                        $tmp2$$Register /* tmp1 */,
@@ -202,7 +151,7 @@ instruct g1CompareAndExchangeN(indirect mem, rRegN newval, rRegP tmp1, rRegP tmp
             "cmpxchgq $newval, $mem" %}
   ins_encode %{
     assert_different_registers($oldval$$Register, $mem$$Register);
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       $mem$$Register /* obj */,
                       $tmp2$$Register /* pre_val */,
                       $tmp3$$Register /* tmp */,
@@ -211,7 +160,7 @@ instruct g1CompareAndExchangeN(indirect mem, rRegN newval, rRegP tmp1, rRegP tmp
     __ lock();
     __ cmpxchgl($tmp1$$Register, Address($mem$$Register, 0));
     __ decode_heap_oop($tmp1$$Register);
-    write_barrier_post(masm, this,
+    write_barrier_post(masm, this, r15_thread,
                        $mem$$Register /* store_addr */,
                        $tmp1$$Register /* new_val */,
                        $tmp2$$Register /* tmp1 */,
@@ -232,7 +181,7 @@ instruct g1CompareAndSwapP(rRegI res, indirect mem, rRegP newval, rRegP tmp1, rR
             "movzbl   $res, $res" %}
   ins_encode %{
     assert_different_registers($oldval$$Register, $mem$$Register);
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       noreg /* obj */,
                       $oldval$$Register /* pre_val */,
                       $tmp3$$Register /* tmp */,
@@ -243,7 +192,7 @@ instruct g1CompareAndSwapP(rRegI res, indirect mem, rRegP newval, rRegP tmp1, rR
     __ cmpxchgq($tmp1$$Register, Address($mem$$Register, 0));
     __ setb(Assembler::equal, $res$$Register);
     __ movzbl($res$$Register, $res$$Register);
-    write_barrier_post(masm, this,
+    write_barrier_post(masm, this, r15_thread,
                        $mem$$Register /* store_addr */,
                        $tmp1$$Register /* new_val */,
                        $tmp2$$Register /* tmp1 */,
@@ -264,7 +213,7 @@ instruct g1CompareAndSwapN(rRegI res, indirect mem, rRegN newval, rRegP tmp1, rR
             "movzbl   $res, $res" %}
   ins_encode %{
     assert_different_registers($oldval$$Register, $mem$$Register);
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       $mem$$Register /* obj */,
                       $tmp2$$Register /* pre_val */,
                       $tmp3$$Register /* tmp */,
@@ -276,7 +225,7 @@ instruct g1CompareAndSwapN(rRegI res, indirect mem, rRegN newval, rRegP tmp1, rR
     __ setb(Assembler::equal, $res$$Register);
     __ movzbl($res$$Register, $res$$Register);
     __ decode_heap_oop($tmp1$$Register);
-    write_barrier_post(masm, this,
+    write_barrier_post(masm, this, r15_thread,
                        $mem$$Register /* store_addr */,
                        $tmp1$$Register /* new_val */,
                        $tmp2$$Register /* tmp1 */,
@@ -293,14 +242,14 @@ instruct g1GetAndSetP(indirect mem, rRegP newval, rRegP tmp1, rRegP tmp2, rRegP 
   format %{ "xchgq    $newval, $mem" %}
   ins_encode %{
     assert_different_registers($mem$$Register, $newval$$Register);
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       $mem$$Register /* obj */,
                       $tmp2$$Register /* pre_val */,
                       $tmp3$$Register /* tmp */,
                       RegSet::of($mem$$Register, $newval$$Register) /* preserve */);
     __ movq($tmp1$$Register, $newval$$Register);
     __ xchgq($newval$$Register, Address($mem$$Register, 0));
-    write_barrier_post(masm, this,
+    write_barrier_post(masm, this, r15_thread,
                        $mem$$Register /* store_addr */,
                        $tmp1$$Register /* new_val */,
                        $tmp2$$Register /* tmp1 */,
@@ -317,7 +266,7 @@ instruct g1GetAndSetN(indirect mem, rRegN newval, rRegP tmp1, rRegP tmp2, rRegP 
   format %{ "xchgq    $newval, $mem" %}
   ins_encode %{
     assert_different_registers($mem$$Register, $newval$$Register);
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       $mem$$Register /* obj */,
                       $tmp2$$Register /* pre_val */,
                       $tmp3$$Register /* tmp */,
@@ -325,7 +274,7 @@ instruct g1GetAndSetN(indirect mem, rRegN newval, rRegP tmp1, rRegP tmp2, rRegP 
     __ movl($tmp1$$Register, $newval$$Register);
     __ decode_heap_oop($tmp1$$Register);
     __ xchgl($newval$$Register, Address($mem$$Register, 0));
-    write_barrier_post(masm, this,
+    write_barrier_post(masm, this, r15_thread,
                        $mem$$Register /* store_addr */,
                        $tmp1$$Register /* new_val */,
                        $tmp2$$Register /* tmp1 */,
@@ -343,7 +292,7 @@ instruct g1LoadP(rRegP dst, memory mem, rRegP tmp, rFlagsReg cr)
   format %{ "movq    $dst, $mem\t# ptr" %}
   ins_encode %{
     __ movq($dst$$Register, $mem$$Address);
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       noreg /* obj */,
                       $dst$$Register /* pre_val */,
                       $tmp$$Register /* tmp */);
@@ -362,7 +311,7 @@ instruct g1LoadN(rRegN dst, memory mem, rRegP tmp1, rRegP tmp2, rFlagsReg cr)
     __ movl($dst$$Register, $mem$$Address);
     __ movl($tmp1$$Register, $dst$$Register);
     __ decode_heap_oop($tmp1$$Register);
-    write_barrier_pre(masm, this,
+    write_barrier_pre(masm, this, r15_thread,
                       noreg /* obj */,
                       $tmp1$$Register /* pre_val */,
                       $tmp2$$Register /* tmp */);

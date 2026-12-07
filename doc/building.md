@@ -163,8 +163,7 @@ make CONF=x86-server images
 ```
 
 The resulting JDK is in `build/x86-server/images/jdk` and requires i686 with SSE2.
-The x86 Server VM includes C1 and C2. G1 is unavailable with C2 on x86
-because this port does not implement G1 late barrier expansion.
+The x86 Server VM includes C1 and C2 and supports G1 on Linux and Windows.
 
 For Windows XP compatibility builds, pass
 `--with-yy-thunks=/path/to/YY-Thunks-Objs.zip` or the extracted package root

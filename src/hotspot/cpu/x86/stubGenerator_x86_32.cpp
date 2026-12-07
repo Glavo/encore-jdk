@@ -4098,6 +4098,29 @@ class StubGenerator: public StubCodeGenerator {
     return nullptr;
   }
 
+  address generate_float16ToFloat() {
+    StubCodeMark mark(this, StubGenStubId::hf2f_id);
+    address start = __ pc();
+    __ movswl(rax, Address(rsp, wordSize));
+    __ flt16_to_flt(xmm0, rax);
+    // The IA-32 C ABI returns a float in st(0).
+    __ movdl(rax, xmm0);
+    __ push(rax);
+    __ fld_s(Address(rsp, 0));
+    __ pop(rax);
+    __ ret(0);
+    return start;
+  }
+
+  address generate_floatToFloat16() {
+    StubCodeMark mark(this, StubGenStubId::f2hf_id);
+    address start = __ pc();
+    __ movflt(xmm0, Address(rsp, wordSize));
+    __ flt_to_flt16(rax, xmm0, xmm1);
+    __ ret(0);
+    return start;
+  }
+
   //---------------------------------------------------------------------------
   // Initialization
 
@@ -4172,6 +4195,12 @@ class StubGenerator: public StubCodeGenerator {
         StubRoutines::_dlibm_tan_cot_huge = generate_libm_tan_cot_huge();
         StubRoutines::_dtan = generate_libmTan();
       }
+    }
+    if (VM_Version::supports_float16() &&
+        vmIntrinsics::is_intrinsic_available(vmIntrinsics::_float16ToFloat) &&
+        vmIntrinsics::is_intrinsic_available(vmIntrinsics::_floatToFloat16)) {
+      StubRoutines::_hf2f = generate_float16ToFloat();
+      StubRoutines::_f2hf = generate_floatToFloat16();
     }
     StubRoutines::_fmod = generate_libmFmod();
   }

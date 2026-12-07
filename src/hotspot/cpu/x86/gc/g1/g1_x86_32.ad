@@ -1,0 +1,126 @@
+//
+// Copyright (c) 2024, Oracle and/or its affiliates. All rights reserved.
+// DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+//
+// This code is free software; you can redistribute it and/or modify it
+// under the terms of the GNU General Public License version 2 only, as
+// published by the Free Software Foundation.
+//
+// This code is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+// version 2 for more details (a copy is included in the LICENSE file that
+// accompanied this code).
+//
+// You should have received a copy of the GNU General Public License version
+// 2 along with this work; if not, write to the Free Software Foundation,
+// Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+//
+// Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
+// or visit www.oracle.com if you need additional information or have any
+// questions.
+//
+
+// Keep the address available after cmpxchg or xchg overwrites eax.
+operand g1AtomicMemory(pRegP reg) %{
+  constraint(ALLOC_IN_RC(p_reg));
+  match(reg);
+  format %{ "[$reg]" %}
+  interface(MEMORY_INTER) %{
+    base($reg);
+    index(0x4);
+    scale(0x0);
+    disp(0x0);
+  %}
+%}
+
+instruct g1StoreP(indirect mem, eRegP src, eRegP thread, eRegP prev, eRegP tmp, eFlagsReg cr) %{
+  predicate(UseG1GC && n->as_Store()->barrier_data() != 0);
+  match(Set mem (StoreP mem src));
+  effect(TEMP thread, TEMP prev, TEMP tmp, KILL cr);
+  format %{ "g1_store $mem, $src" %}
+  ins_encode %{
+    Register addr = $mem$$Register;
+    Register value = $src$$Register;
+    write_barrier_pre(masm, this, $thread$$Register, addr, $prev$$Register, $tmp$$Register,
+                      RegSet::of(addr, value));
+    __ movptr(Address(addr, 0), value);
+    write_barrier_post(masm, this, $thread$$Register, addr, value, $tmp$$Register, $prev$$Register);
+  %}
+  ins_pipe(ialu_mem_reg);
+%}
+
+instruct g1LoadP(eRegP dst, memory mem, eRegP thread, eRegP tmp, eFlagsReg cr) %{
+  predicate(UseG1GC && n->as_Load()->barrier_data() != 0);
+  match(Set dst (LoadP mem));
+  effect(TEMP dst, TEMP thread, TEMP tmp, KILL cr);
+  format %{ "g1_load $dst, $mem" %}
+  ins_encode %{
+    __ movptr($dst$$Register, $mem$$Address);
+    write_barrier_pre(masm, this, $thread$$Register, noreg, $dst$$Register, $tmp$$Register);
+  %}
+  ins_pipe(ialu_reg_mem);
+%}
+
+instruct g1CompareAndExchangeP(g1AtomicMemory mem, eAXRegP oldval, eCXRegP newval,
+                               eRegP thread, eRegP tmp1, eRegP tmp2, eFlagsReg cr) %{
+  predicate(UseG1GC && n->as_LoadStore()->barrier_data() != 0);
+  match(Set oldval (CompareAndExchangeP mem (Binary oldval newval)));
+  effect(TEMP thread, TEMP tmp1, TEMP tmp2, KILL cr);
+  format %{ "g1_cmpxchg $mem, $newval" %}
+  ins_encode %{
+    Register addr = $mem$$Register;
+    Register value = $newval$$Register;
+    write_barrier_pre(masm, this, $thread$$Register, noreg, rax, $tmp1$$Register,
+                      RegSet::of(addr, value, rax));
+    __ lock();
+    __ cmpxchgl(value, Address(addr, 0));
+    write_barrier_post(masm, this, $thread$$Register, addr, value, $tmp1$$Register, $tmp2$$Register);
+  %}
+  ins_pipe(pipe_cmpxchg);
+%}
+
+instruct g1CompareAndSwapP(rRegI res, g1AtomicMemory mem, eCXRegP newval,
+                           eRegP tmp1, eRegP tmp2, eAXRegP oldval, eFlagsReg cr) %{
+  predicate(UseG1GC && n->as_LoadStore()->barrier_data() != 0);
+  match(Set res (CompareAndSwapP mem (Binary oldval newval)));
+  match(Set res (WeakCompareAndSwapP mem (Binary oldval newval)));
+  effect(TEMP tmp1, TEMP tmp2, KILL oldval, KILL cr);
+  format %{ "g1_cas $res, $mem, $newval" %}
+  ins_encode %{
+    Register addr = $mem$$Register;
+    Register value = $newval$$Register;
+    Label failed, done;
+    write_barrier_pre(masm, this, $tmp2$$Register, noreg, rax, $tmp1$$Register,
+                      RegSet::of(addr, value, rax));
+    __ lock();
+    __ cmpxchgl(value, Address(addr, 0));
+    __ jcc(Assembler::notEqual, failed);
+    // The expected value in eax is dead after cmpxchg.
+    write_barrier_post(masm, this, rax, addr, value, $tmp1$$Register, $tmp2$$Register);
+    __ movl($res$$Register, 1);
+    __ jmpb(done);
+    __ bind(failed);
+    __ xorl($res$$Register, $res$$Register);
+    __ bind(done);
+  %}
+  ins_pipe(pipe_cmpxchg);
+%}
+
+instruct g1GetAndSetP(g1AtomicMemory mem, eAXRegP newval, eRegP thread, eRegP prev, eRegP tmp, eFlagsReg cr) %{
+  predicate(UseG1GC && n->as_LoadStore()->barrier_data() != 0);
+  match(Set newval (GetAndSetP mem newval));
+  effect(TEMP thread, TEMP prev, TEMP tmp, KILL cr);
+  format %{ "g1_xchg $newval, $mem" %}
+  ins_encode %{
+    Register addr = $mem$$Register;
+    Register value = $newval$$Register;
+    Register saved_value = $prev$$Register;
+    write_barrier_pre(masm, this, $thread$$Register, addr, saved_value, $tmp$$Register,
+                      RegSet::of(addr, value));
+    __ movptr(saved_value, value);
+    __ xchgl(value, Address(addr, 0));
+    write_barrier_post(masm, this, $thread$$Register, addr, saved_value, $tmp$$Register, saved_value);
+  %}
+  ins_pipe(pipe_cmpxchg);
+%}

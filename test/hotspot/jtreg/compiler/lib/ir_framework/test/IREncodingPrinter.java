@@ -453,6 +453,10 @@ public class IREncodingPrinter {
             TestFormat.failNoThrow("Provided empty value for flag " + flag + failAt());
             return false;
         }
+        // On 32-bit VMs UseCompressedOops is a compile-time constant.
+        if (Platform.is32bit() && flag.equals("UseCompressedOops")) {
+            return checkBooleanFlag(flag, value, false);
+        }
         Object actualFlagValue = WHITE_BOX.getBooleanVMFlag(flag);
         if (actualFlagValue != null) {
             return checkBooleanFlag(flag, value, (Boolean) actualFlagValue);
