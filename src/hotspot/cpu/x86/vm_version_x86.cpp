@@ -932,10 +932,17 @@ void VM_Version::get_processor_features() {
   LP64_ONLY(_supports_atomic_getset8 = true);
   LP64_ONLY(_supports_atomic_getadd8 = true);
 
+#ifdef AMD64
   if (!VM_Version::supports_sse2()) {
     vm_exit_during_initialization("SSE2 is required on x86");
   }
   if (UseSSE < 2) UseSSE = 2;
+#else
+  if (!supports_sse()) {
+    vm_exit_during_initialization("SSE is required on x86");
+  }
+  if (UseSSE < 1) UseSSE = 1;
+#endif
 
 #ifdef AMD64
   // flush_icache_stub have to be generated first.
@@ -1959,6 +1966,11 @@ void VM_Version::get_processor_features() {
   }
 #endif
 
+  if (UseXMMForArrayCopy && !supports_sse2()) {
+    warning("UseXMMForArrayCopy requires SSE2 and will be disabled.");
+    FLAG_SET_DEFAULT(UseXMMForArrayCopy, false);
+  }
+
   // Use XMM/YMM MOVDQU instruction for Object Initialization
   if (!UseFastStosb && UseSSE >= 2 && UseUnalignedLoadStores) {
     if (FLAG_IS_DEFAULT(UseXMMForObjInit)) {
@@ -2823,10 +2835,11 @@ int VM_Version::cpu_type_description(char* const buf, size_t buf_len) {
     x64 = cpu_is_em64t() ? " x86_64" : "";
   }
 
-  jio_snprintf(buf, buf_len, "%s %s%s SSE SSE2%s%s%s%s%s%s%s%s",
+  jio_snprintf(buf, buf_len, "%s %s%s SSE%s%s%s%s%s%s%s%s%s",
     cpu_type,
     cpu_family_description(),
     supports_ht() ? " (HT)" : "",
+    supports_sse2() ? " SSE2" : "",
     supports_sse3() ? " SSE3" : "",
     supports_ssse3() ? " SSSE3" : "",
     supports_sse4_1() ? " SSE4.1" : "",

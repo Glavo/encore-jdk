@@ -705,7 +705,7 @@ AC_DEFUN([FLAGS_SETUP_CFLAGS_CPU_DEP],
   if test "x$TOOLCHAIN_TYPE" = xgcc || test "x$TOOLCHAIN_TYPE" = xclang; then
     # COMMON to gcc and clang
     if test "x$FLAGS_CPU" = xx86; then
-      $1_CFLAGS_CPU="-march=i686 -msse2"
+      $1_CFLAGS_CPU="-march=pentium3"
       if test "x$FLAGS_OS" = xlinux; then
         # IA-32 interpreter stubs may enter the VM with only word alignment.
         if test "x$TOOLCHAIN_TYPE" = xgcc; then
@@ -772,7 +772,7 @@ AC_DEFUN([FLAGS_SETUP_CFLAGS_CPU_DEP],
 
   elif test "x$TOOLCHAIN_TYPE" = xmicrosoft; then
     if test "x$FLAGS_CPU" = xx86; then
-      $1_CFLAGS_CPU="-arch:SSE2"
+      $1_CFLAGS_CPU="-arch:SSE"
     elif test "x$OPENJDK_TARGET_CPU" = xx86_64; then
       if test "x$DEBUG_LEVEL" != xrelease; then
         # NOTE: This is probably redundant; -homeparams is default on

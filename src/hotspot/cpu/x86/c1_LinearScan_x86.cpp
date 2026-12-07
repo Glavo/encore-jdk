@@ -637,7 +637,9 @@ void FpuStackAllocator::handle_op1(LIR_Op1* op1) {
     case lir_abs:
     case lir_sqrt:
     case lir_neg: {
-      assert(in->is_fpu_register(), "must be");
+      if (!in->is_fpu_register() || in->is_xmm_register()) {
+        break;
+      }
       assert(res->is_fpu_register(), "must be");
       assert(in->is_last_use(), "old value gets destroyed");
 

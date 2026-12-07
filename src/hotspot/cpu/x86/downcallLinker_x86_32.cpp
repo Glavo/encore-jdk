@@ -137,7 +137,7 @@ void DowncallLinker::StubGenerator::generate() {
   if (_needs_transition) {
     __ get_thread(rdi);
     address pc = __ pc();
-    __ set_last_Java_frame(rdi, rsp, rbp, pc, rax);
+    __ set_last_Java_frame(rdi, rsp, rbp, pc, noreg);
     _oop_maps->add_gc_map(pc - start, new OopMap(_frame_size_slots, 0));
     __ movl(Address(rdi, JavaThread::thread_state_offset()), _thread_in_native);
   }

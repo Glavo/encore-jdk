@@ -359,9 +359,8 @@ install the x86 MSVC tools.</p>
 <pre><code>bash configure --with-conf-name=x86-server --with-target-bits=32 --with-jvm-variants=server
 make CONF=x86-server images</code></pre>
 <p>The resulting JDK is in <code>build/x86-server/images/jdk</code> and
-requires i686 with SSE2.
-The x86 Server VM includes C1 and C2. G1 is unavailable with C2 on x86
-because this port does not implement G1 late barrier expansion.</p>
+requires a Pentium III-class processor (i686 with SSE).
+The x86 Server VM includes C1 and C2 and supports G1 on Linux and Windows.</p>
 <p>For Windows XP compatibility builds, pass
 <code>--with-yy-thunks=/path/to/YY-Thunks-Objs.zip</code> or the extracted package root
 (the directory containing <code>objs/</code>). Both Windows targets use the same

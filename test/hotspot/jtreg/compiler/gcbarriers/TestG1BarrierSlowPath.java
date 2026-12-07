@@ -72,11 +72,16 @@ public class TestG1BarrierSlowPath {
     private static void exchangeAll(Object[] array, Object expected, Object next) {
         var species = IntVector.SPECIES_PREFERRED;
         var lanes = IntVector.zero(species).addIndex(1);
+        float scalar = 0.25f;
         for (int i = 0; i < array.length; i++) {
             if (ELEMENT.getAndSet(array, i, next) != expected) {
                 throw new AssertionError("Incorrect exchange at index " + i);
             }
             lanes = lanes.add(i);
+            scalar += i & 1;
+        }
+        if (scalar != 0.25f + array.length / 2) {
+            throw new AssertionError("Incorrect scalar float: " + scalar);
         }
         int sum = array.length * (array.length - 1) / 2;
         int[] result = lanes.toArray();

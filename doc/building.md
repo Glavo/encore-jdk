@@ -162,7 +162,8 @@ bash configure --with-conf-name=x86-server --with-target-bits=32 --with-jvm-vari
 make CONF=x86-server images
 ```
 
-The resulting JDK is in `build/x86-server/images/jdk` and requires i686 with SSE2.
+The resulting JDK is in `build/x86-server/images/jdk` and requires a Pentium III-class
+processor (i686 with SSE).
 The x86 Server VM includes C1 and C2 and supports G1 on Linux and Windows.
 
 For Windows XP compatibility builds, pass

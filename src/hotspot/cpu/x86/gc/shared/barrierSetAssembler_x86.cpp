@@ -519,14 +519,28 @@ bool SaveLiveRegisters::xmm_needs_vzeroupper() const {
 }
 
 void SaveLiveRegisters::xmm_register_save(const XMMRegisterData& reg_data) {
+  _spill_offset -= reg_data._size;
+#ifndef _LP64
+  if (UseSSE == 1) {
+    // With SSE1 only scalar floats are allocated in XMM registers.
+    __ movflt(Address(rsp, _spill_offset), reg_data._reg);
+    return;
+  }
+#endif
   const OptoReg::Name opto_reg = OptoReg::as_OptoReg(reg_data._reg->as_VMReg());
   const uint ideal_reg = xmm_ideal_reg_for_size(reg_data._size);
-  _spill_offset -= reg_data._size;
   C2_MacroAssembler c2_masm(__ code());
   vec_spill_helper(&c2_masm, false /* is_load */, _spill_offset, opto_reg, ideal_reg, tty);
 }
 
 void SaveLiveRegisters::xmm_register_restore(const XMMRegisterData& reg_data) {
+#ifndef _LP64
+  if (UseSSE == 1) {
+    __ movflt(reg_data._reg, Address(rsp, _spill_offset));
+    _spill_offset += reg_data._size;
+    return;
+  }
+#endif
   const OptoReg::Name opto_reg = OptoReg::as_OptoReg(reg_data._reg->as_VMReg());
   const uint ideal_reg = xmm_ideal_reg_for_size(reg_data._size);
   C2_MacroAssembler c2_masm(__ code());

@@ -168,7 +168,7 @@ AC_DEFUN([FLAGS_SETUP_LDFLAGS_CPU_DEP],
   # build toolchain.
   if test "x$TOOLCHAIN_TYPE" = xgcc; then
     if test "x${OPENJDK_$1_CPU}" = xx86; then
-      $1_CPU_LDFLAGS_JVM_ONLY="-march=i686 -msse2"
+      $1_CPU_LDFLAGS_JVM_ONLY="-march=pentium3"
     elif test "x$OPENJDK_$1_CPU" = xarm; then
       $1_CPU_LDFLAGS_JVM_ONLY="${$1_CPU_LDFLAGS_JVM_ONLY} -fsigned-char"
       $1_CPU_LDFLAGS="$ARM_ARCH_TYPE_FLAGS $ARM_FLOAT_TYPE_FLAGS"
