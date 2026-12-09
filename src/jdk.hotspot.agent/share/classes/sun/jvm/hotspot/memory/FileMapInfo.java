@@ -173,7 +173,7 @@ public class FileMapInfo {
       long addressSize = VM.getVM().getAddressSize();
 
       // vtablesIndex points to to an array like this:
-      // long info[] = {
+      // intptr_t info[] = {
       //   offset of the CppVtableInfo for ConstantPool,
       //   offset of the CppVtableInfo for InstanceKlass,
       //   offset of the CppVtableInfo for InstanceClassLoaderKlass,
@@ -215,7 +215,7 @@ public class FileMapInfo {
       // ...
 
       for (int i=0; i < metadataTypeArray.length; i++) {
-        long vtable_offset = vtablesIndex.getJLongAt(i * addressSize); // long offset = _index[i]
+        long vtable_offset = vtablesIndex.getCIntegerAt(i * addressSize, addressSize, false);
 
         // CppVtableInfo* t = the address of the CppVtableInfo for the i-th table
         Address vtableInfoAddress = mapped_base_address.addOffsetTo(vtable_offset);

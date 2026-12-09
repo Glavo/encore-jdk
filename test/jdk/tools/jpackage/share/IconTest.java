@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import jdk.jpackage.test.TKit;
+import static jdk.jpackage.test.JPackageStringBundle.MAIN;
 import jdk.jpackage.test.JPackageCommand;
 import jdk.jpackage.test.LauncherIconVerifier;
 import jdk.jpackage.test.PackageTest;
@@ -188,58 +189,38 @@ public class IconTest {
 
     private ThrowingBiConsumer<JPackageCommand, Executor.Result> createBundleVerifier() {
         return (cmd, result) -> {
-            var verifier = createConsoleOutputVerifier(cmd.name(), config.get(
-                    Launcher.Main), null);
-            if (verifier != null) {
-                verifier.apply(result.getOutput());
-            }
-
-            if (config.containsKey(Launcher.Additional)) {
-                verifier = createConsoleOutputVerifier(
-                        Launcher.Additional.launcherName, config.get(
-                                Launcher.Additional), config.get(Launcher.Main));
-                if (verifier != null) {
-                    verifier.apply(result.getOutput());
+            for (Launcher launcher : List.of(Launcher.Main, Launcher.Additional)) {
+                if (config.containsKey(launcher)) {
+                    var verifier = createConsoleOutputVerifier(cmd, launcher);
+                    if (verifier != null) {
+                        verifier.apply(result.getOutput());
+                    }
                 }
             }
         };
     }
 
-    private TKit.TextStreamVerifier createConsoleOutputVerifier(
-            String launcherName, IconType iconType, IconType mainIconType) {
-        if (iconType == IconType.DefaultIcon && mainIconType != null) {
-            iconType = mainIconType;
-        }
-        return createConsoleOutputVerifier(launcherName, iconType);
-    }
-
-    private static TKit.TextStreamVerifier createConsoleOutputVerifier(
-            String launcherName, IconType iconType) {
-        String lookupString = null;
-        switch (iconType) {
-            case DefaultIcon:
-                lookupString = String.format(
-                        "Using default package resource %s [icon] (add %s%s to the resource-dir to customize)",
-                        "JavaApp" + TKit.ICON_SUFFIX,
-                        launcherName, TKit.ICON_SUFFIX);
-                break;
-
-            case ResourceDirIcon:
-                lookupString = String.format(
-                        "Using custom package resource [icon] (loaded from %s%s)",
-                        launcherName, TKit.ICON_SUFFIX);
-                break;
-
-            case CustomIcon:
-            case CustomWithResourceDirIcon:
-                lookupString = "Using custom package resource [icon] (loaded from file";
-                break;
-
-            default:
-                return null;
+    private TKit.TextStreamVerifier createConsoleOutputVerifier(JPackageCommand cmd, Launcher launcher) {
+        var icon = config.get(launcher);
+        String name = Optional.ofNullable(launcher.launcherName).orElseGet(cmd::name) + TKit.ICON_SUFFIX;
+        if (launcher == Launcher.Additional && icon == IconType.DefaultIcon) {
+            launcher = Launcher.Main;
+            icon = config.get(launcher);
         }
 
-        return TKit.assertTextStream(lookupString);
+        var message = switch (icon) {
+            case DefaultIcon -> MAIN.cannedFormattedString("message.using-default-resource",
+                    "JavaApp" + TKit.ICON_SUFFIX, "[icon]", name);
+            case ResourceDirIcon -> MAIN.cannedFormattedString("message.using-custom-resource", "[icon]", name);
+            case CustomIcon, CustomWithResourceDirIcon -> {
+                var source = icon == IconType.CustomIcon ? launcher
+                        : (launcher == Launcher.Main ? Launcher.Main2 : Launcher.Additional2);
+                yield MAIN.cannedFormattedString("message.using-custom-resource-from-file",
+                        "[icon]", source.cmdlineIcon.toAbsolutePath().normalize());
+            }
+            case NoIcon -> null;
+        };
+        return message == null ? null : TKit.assertTextStream(message.getValue());
     }
 
     private ThrowingConsumer<JPackageCommand> createInstallVerifier() {

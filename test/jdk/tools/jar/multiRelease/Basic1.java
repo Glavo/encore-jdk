@@ -34,7 +34,7 @@
  *        jdk.test.lib.Platform
  *        jdk.test.lib.process.*
  *        MRTestBase
- * @run testng Basic1
+ * @run testng/othervm -Duser.language=en -Duser.country=US Basic1
  */
 
 import org.testng.annotations.*;

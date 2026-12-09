@@ -527,6 +527,8 @@ public class CLICompatibility {
         if (!TOOL_VM_OPTIONS.isEmpty()) {
             commands.addAll(Arrays.asList(TOOL_VM_OPTIONS.split("\\s+", -1)));
         }
+        commands.add("-J-Duser.language=en");
+        commands.add("-J-Duser.country=US");
         Stream.of(args).map(s -> s.split(" "))
                        .flatMap(Arrays::stream)
                        .forEach(x -> commands.add(x));

@@ -41,7 +41,7 @@ import tests.Helper;
  *          jdk.jlink/jdk.tools.jimage
  *          jdk.compiler
  * @build tests.*
- * @run main/othervm -verbose:gc -Xmx1g JLinkPluginsTest
+ * @run main/othervm -Duser.language=en -Duser.country=US -verbose:gc -Xmx1g JLinkPluginsTest
  */
 public class JLinkPluginsTest {
 

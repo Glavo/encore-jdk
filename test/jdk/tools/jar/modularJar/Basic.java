@@ -62,7 +62,7 @@ import static java.lang.System.out;
  *        jdk.test.lib.util.FileUtils
  *        jdk.test.lib.JDKToolFinder
  * @compile Basic.java
- * @run testng Basic
+ * @run testng/othervm -Duser.language=en -Duser.country=US Basic
  * @summary Tests for plain Modular jars & Multi-Release Modular jars
  */
 

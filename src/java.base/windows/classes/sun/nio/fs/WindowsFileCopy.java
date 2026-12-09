@@ -170,8 +170,9 @@ class WindowsFileCopy {
             }
         }
 
-        // Use CopyFileEx if the file is not a directory or junction
-        if (!sourceAttrs.isDirectory() && !sourceAttrs.isDirectoryLink()) {
+        // Recreate symbolic links so that copying them can also use
+        // SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE.
+        if (!sourceAttrs.isDirectory() && !sourceAttrs.isSymbolicLink()) {
             boolean isBuffering = sourceAttrs.size() <= UNBUFFERED_IO_THRESHOLD;
             final int flags = (followLinks ? 0 : COPY_FILE_COPY_SYMLINK) |
                               (isBuffering ? 0 : COPY_FILE_NO_BUFFERING);
@@ -220,13 +221,13 @@ class WindowsFileCopy {
             return;
         }
 
-        // copy directory or directory junction
+        // Copy the directory or recreate the symbolic link.
         try {
             if (sourceAttrs.isDirectory()) {
                 CreateDirectory(targetPath, 0L);
             } else {
                 String linkTarget = WindowsLinkSupport.readLink(source);
-                int flags = SYMBOLIC_LINK_FLAG_DIRECTORY;
+                int flags = sourceAttrs.isDirectoryLink() ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0;
                 WindowsLinkSupport.createSymbolicLink(targetPath,
                                                       WindowsPath.addPrefixIfNeeded(linkTarget),
                                                       flags);

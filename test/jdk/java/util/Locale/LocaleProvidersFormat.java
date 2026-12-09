@@ -92,7 +92,8 @@ public class LocaleProvidersFormat {
     @EnabledIfSystemProperty(named = "user.language", matches = "zh")
     @EnabledIfSystemProperty(named = "user.country", matches = "CN")
     public void windowsChineseCurrencySymbol() throws Throwable {
-        LocaleProviders.test("FALLBACK,HOST", "bug8027289Test", "FFE5");
+        // FALLBACK has no zh-CN data, so both configurations delegate to HOST.
+        LocaleProviders.test("FALLBACK,HOST", "bug8027289Test", "00A5");
         LocaleProviders.test("HOST", "bug8027289Test", "00A5");
     }
 

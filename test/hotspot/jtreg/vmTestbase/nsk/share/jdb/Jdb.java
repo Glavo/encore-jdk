@@ -130,7 +130,11 @@ public class Jdb extends LocalProcess {
      * Full path to <i>jdb</i> must be defined as first element in <i>launchCmdArgs</i>.
      */
     public void launch(String[] launchCmdArgs) throws IOException {
-        super.launch(launchCmdArgs);
+        // The driver matches the English prompts and command output from jdb.
+        List<String> args = new ArrayList<>(Arrays.asList(launchCmdArgs));
+        args.add(1, "-J-Duser.language=en");
+        args.add(2, "-J-Duser.country=US");
+        super.launch(args.toArray(String[]::new));
         redirectStreams();
     }
 

@@ -70,7 +70,8 @@ import jdk.test.lib.Asserts;
 import jdk.test.whitebox.WhiteBox;
 
 public class TestMixedGCLiveThreshold {
-    private static final String pattern = "Remembered Set Tracking update regions total ([0-9]+), selected ([0-9]+)$";
+    private static final Pattern OLD_REGION = Pattern.compile(
+            "###\\s+OLD\\s+0x([0-9a-fA-F]+)-0x([0-9a-fA-F]+)\\s+\\d+\\s+(\\d+)\\s+(\\w+)");
 
     public static void main(String[] args) throws Exception {
         int liveThresholdPercent = Integer.parseInt(args[0]);
@@ -81,17 +82,30 @@ public class TestMixedGCLiveThreshold {
     private static void testMixedGCLiveThresholdPercent(int liveThresholdPercent, boolean expectedRebuild) throws Exception {
         OutputAnalyzer output = testWithMixedGCLiveThresholdPercent(liveThresholdPercent);
 
-        boolean regionsSelected = regionsSelectedForRebuild(output.getStdout());
-
-        Asserts.assertEquals(regionsSelected, expectedRebuild,
-                             (expectedRebuild ?
-                             "No Regions selected for rebuild. G1MixedGCLiveThresholdPercent=" + liveThresholdPercent +
-                             " at least one region should be selected" :
-                             "Regions selected for rebuild. G1MixedGCLiveThresholdPercent=" + liveThresholdPercent +
-                             " no regions should be selected")
-                            );
         output.shouldHaveExitValue(0);
+        // A full GC may also leave sparsely populated regions containing startup objects.
+        // Check the region holding the test array immediately after marking.
+        String objectAddress = output.firstMatch("Test object address: ([0-9a-f]+)", 1);
+        Asserts.assertNotNull(objectAddress, "Missing test object address");
+        long address = Long.parseUnsignedLong(objectAddress, 16);
+        boolean postMarking = false;
+        for (String line : output.stdoutAsLines()) {
+            if (line.contains("### PHASE ")) {
+                postMarking = line.contains("### PHASE Post-Marking");
+            }
+            Matcher region = OLD_REGION.matcher(line);
+            if (postMarking && region.find()) {
+                long start = Long.parseUnsignedLong(region.group(1), 16);
+                long end = Long.parseUnsignedLong(region.group(2), 16);
+                if (Long.compareUnsigned(address, start) >= 0 && Long.compareUnsigned(address, end) < 0) {
+                    Asserts.assertTrue(Long.parseLong(region.group(3)) >= (end - start) / 3, line);
+                    Asserts.assertEquals(region.group(4), expectedRebuild ? "UPDAT" : "UNTRA", line);
+                    return;
+                }
+            }
+        }
         output.reportDiagnosticSummary();
+        throw new AssertionError("Missing post-marking region for test object at " + objectAddress);
     }
 
     private static OutputAnalyzer testWithMixedGCLiveThresholdPercent(int percent) throws Exception {
@@ -104,7 +118,9 @@ public class TestMixedGCLiveThreshold {
                                        "-XX:+WhiteBoxAPI",
                                        // Parallel full gc can distribute live objects into different regions.
                                        "-XX:ParallelGCThreads=1",
-                                       "-Xlog:gc+remset+tracking=trace",
+                                       // Observe selection before any candidates can be pruned for heap waste.
+                                       "-XX:G1HeapWastePercent=0",
+                                       "-Xlog:gc+liveness=trace",
                                        "-Xms10M",
                                        "-Xmx10M"});
 
@@ -115,35 +131,34 @@ public class TestMixedGCLiveThreshold {
         return ProcessTools.executeLimitedTestJava(basicOpts);
     }
 
-    private static boolean regionsSelectedForRebuild(String output) throws Exception {
-        Matcher m = Pattern.compile(pattern, Pattern.MULTILINE).matcher(output);
-
-        if (!m.find()) {
-            throw new Exception("Could not find correct output for Remembered Set Tracking in stdout," +
-              " should match the pattern \"" + pattern + "\", but stdout is \n" + output);
-        }
-        return Integer.parseInt(m.group(2)) > 0;
-    }
-
     public static class GCTest {
         public static void main(String args[]) throws Exception {
             WhiteBox wb = WhiteBox.getWhiteBox();
-            // Allocate some memory less than region size.
-            Object used = allocate();
-
-            // Trigger the full GC using the WhiteBox API.
-            wb.fullGC();  // full
-
-            // Memory objects have been promoted to old by full GC.
-            // Concurrent cycle may select regions for rebuilding
+            Object used = allocate(wb);
+            long address = wb.getObjectAddress(used);
             wb.g1RunConcurrentGC();
+            System.out.println("Test object address: " + Long.toHexString(address));
             System.out.println(used);
         }
 
-        private static Object allocate() {
-            final int objectSize = WhiteBox.getWhiteBox().g1RegionSize() / 3;
-            Object ret = new byte[objectSize];
-            return ret;
+        private static Object allocate(WhiteBox wb) {
+            int regionSize = wb.g1RegionSize();
+            Object[] objects = new Object[6];
+            for (int i = 0; i < objects.length; i++) {
+                objects[i] = new byte[regionSize / 3];
+            }
+            wb.fullGC();
+            // Retain one of two arrays promoted into the same region. Its live
+            // fraction after marking will be at least one third and below 100%.
+            for (int i = 0; i < objects.length; i++) {
+                long region = wb.getObjectAddress(objects[i]) / regionSize;
+                for (int j = 0; j < i; j++) {
+                    if (wb.getObjectAddress(objects[j]) / regionSize == region) {
+                        return objects[i];
+                    }
+                }
+            }
+            throw new AssertionError("No pair of arrays in the same region after compaction");
         }
     }
 }

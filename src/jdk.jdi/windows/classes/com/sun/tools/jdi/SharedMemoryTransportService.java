@@ -75,10 +75,6 @@ class SharedMemoryTransportService extends TransportService {
         return "SharedMemory";
     }
 
-    public String defaultAddress() {
-        return "javadebug";
-    }
-
     /**
      * Return localized description of this transport service
      */
@@ -113,9 +109,6 @@ class SharedMemoryTransportService extends TransportService {
     }
 
     public TransportService.ListenKey startListening(String address) throws IOException {
-        if (address == null || address.length() == 0) {
-            address = defaultAddress();
-        }
         long id = startListening0(address);
         return new SharedMemoryListenKey(id, name(id));
     }

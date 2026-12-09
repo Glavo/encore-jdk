@@ -74,7 +74,7 @@ public class LauncherErrors {
         String dir = MODS_DIR.toString();
         String mid = TEST_MODULE + "/" + MAIN_CLASS;
 
-        ProcessTools.executeTestJava("--module-path", dir, "--module", mid)
+        ProcessTools.executeTestJava("-Duser.language=en", "--module-path", dir, "--module", mid)
                     .outputTo(System.out)
                     .errorTo(System.out)
                     .shouldHaveExitValue(0);
@@ -91,7 +91,7 @@ public class LauncherErrors {
         String wrongMainClass = MAIN_CLASS + "IntentionallyWrong";
         String mid = TEST_MODULE + "/" + wrongMainClass;
 
-        ProcessTools.executeTestJava("--module-path", dir, "--module", mid)
+        ProcessTools.executeTestJava("-Duser.language=en", "--module-path", dir, "--module", mid)
                     .outputTo(System.out)
                     .errorTo(System.out)
                     .shouldContain("Error: Could not find or load main class " + wrongMainClass

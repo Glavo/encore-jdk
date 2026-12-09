@@ -322,10 +322,10 @@ public class TimeZoneNamesTest {
     @MethodSource("explicitDstOffsets")
     public void test_ExplicitMetazoneOffsets(ZonedDateTime zdt, String expected) {
         // java.time
-        assertEquals(expected, DateTimeFormatter.ofPattern("zzzz").format(zdt));
+        assertEquals(expected, DateTimeFormatter.ofPattern("zzzz", Locale.ENGLISH).format(zdt));
 
         // java.text/util
-        var sdf = new SimpleDateFormat("zzzz");
+        var sdf = new SimpleDateFormat("zzzz", Locale.ENGLISH);
         sdf.setTimeZone(TimeZone.getTimeZone(zdt.getZone()));
         assertEquals(expected, sdf.format(Date.from(zdt.toInstant())));
     }

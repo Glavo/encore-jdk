@@ -29,7 +29,7 @@
  * @modules jdk.compiler
  *          jdk.jlink
  * @build jdk.test.lib.compiler.CompilerUtils
- * @run testng LegalFilePluginTest
+ * @run testng/othervm -Duser.language=en -Duser.country=US LegalFilePluginTest
  */
 
 import java.io.BufferedWriter;

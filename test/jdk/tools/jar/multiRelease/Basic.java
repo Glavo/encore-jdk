@@ -36,7 +36,7 @@
  *        jdk.test.lib.Platform
  *        jdk.test.lib.process.*
  *        MRTestBase
- * @run testng Basic
+ * @run testng/othervm -Duser.language=en -Duser.country=US Basic
  */
 
 import jdk.test.lib.util.FileUtils;

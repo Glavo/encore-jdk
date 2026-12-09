@@ -38,7 +38,9 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.util.spi.ToolProvider;
 import java.util.stream.Stream;
 import jdk.jpackage.internal.util.TokenReplace;
 import jdk.jpackage.test.Annotations.Parameter;
@@ -414,7 +416,7 @@ public final class ErrorTest {
                     .error("ERR_CannotParseOptions", "foo"),
             // invalid jlink option
             testSpec().addArgs("--jlink-options", "--foo")
-                    .error("error.jlink.failed", "Error: unknown option: --foo")
+                    .error("error.jlink.failed", unknownJlinkOptionMessage())
         ).map(TestSpec.Builder::create).toList());
 
         // forbidden jlink options
@@ -527,7 +529,7 @@ public final class ErrorTest {
     @ParameterSupplier("invalidNames")
     public static void testInvalidAppName(String name) {
         testSpec().removeArgs("--name").addArgs("--name", name)
-                .error("ERR_InvalidAppName", adjustTextStreamVerifierArg(name)).create().test();
+                .error("ERR_InvalidAppName", name).create().test();
     }
 
     @Test
@@ -535,7 +537,7 @@ public final class ErrorTest {
     public static void testInvalidAddLauncherName(String name) {
         testAdditionLaunchers(testSpec()
                 .addArgs("--add-launcher", name + "=" + Token.ADD_LAUNCHER_PROPERTY_FILE.token())
-                .error("ERR_InvalidSLName", adjustTextStreamVerifierArg(name))
+                .error("ERR_InvalidSLName", name)
                 .create());
     }
 
@@ -764,6 +766,16 @@ public final class ErrorTest {
         );
     }
 
+    private static String unknownJlinkOptionMessage() {
+        var buffer = new StringWriter();
+        var output = new PrintWriter(buffer);
+        var jlink = ToolProvider.findFirst("jlink").orElseThrow();
+        if (jlink.run(output, output, "--foo") == 0) {
+            throw new AssertionError("jlink accepted --foo");
+        }
+        return buffer.toString().lines().findFirst().orElseThrow();
+    }
+
     private static void defaultInit(JPackageCommand cmd, List<CannedFormattedString> expectedErrors) {
 
         // Disable default logic adding `--verbose` option
@@ -793,10 +805,4 @@ public final class ErrorTest {
     private static Collection<Object[]> fromTestSpecBuilders(Stream<TestSpec.Builder> stream) {
         return toTestArgs(stream.map(TestSpec.Builder::create));
     }
-
-    private static String adjustTextStreamVerifierArg(String str) {
-        return LINE_SEP_REGEXP.split(str)[0];
-    }
-
-    private static final Pattern LINE_SEP_REGEXP = Pattern.compile("\\R");
 }

@@ -29,7 +29,7 @@
  * @modules jdk.jartool
  * @build jdk.test.lib.Platform
  *        jdk.test.lib.util.FileUtils
- * @run junit/othervm MultipleManifestTest
+ * @run junit/othervm -Duser.language=en -Duser.country=US MultipleManifestTest
  */
 
 import java.io.ByteArrayOutputStream;

@@ -21,14 +21,22 @@
  * questions.
  */
 
+import java.io.IOException;
+import java.lang.classfile.ClassFile;
+import java.lang.constant.ClassDesc;
+import java.lang.constant.MethodTypeDesc;
+import java.lang.module.ModuleDescriptor;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.Arrays;
-import java.util.StringJoiner;
-import java.util.spi.ToolProvider;
+import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
+import jdk.test.lib.util.ModuleInfoWriter;
 import tests.JImageGenerator;
+
+import static java.lang.constant.ConstantDescs.CD_String;
+import static java.lang.constant.ConstantDescs.CD_void;
 
 /*
  * @test
@@ -36,77 +44,46 @@ import tests.JImageGenerator;
  *          pagination is in place, the limitation is on the constant pool size, not number
  *          of packages.
  * @bug 8321413
- * @library ../lib
+ * @library ../lib /test/lib
  * @enablePreview
  * @modules java.base/jdk.internal.jimage
  *          jdk.jlink/jdk.tools.jlink.internal
  *          jdk.jlink/jdk.tools.jlink.plugin
  *          jdk.jlink/jdk.tools.jmod
  *          jdk.jlink/jdk.tools.jimage
- *          jdk.compiler
+ *          java.base/jdk.internal.module
  * @build tests.*
  * @run main/othervm -Xmx1g -Xlog:init=debug -XX:+UnlockDiagnosticVMOptions -XX:+BytecodeVerificationLocal JLink20000Packages
  */
 public class JLink20000Packages {
-    private static final ToolProvider JAVAC_TOOL = ToolProvider.findFirst("javac")
-            .orElseThrow(() -> new RuntimeException("javac tool not found"));
-
-    static void report(String command, String[] args) {
-        System.out.println(command + " " + String.join(" ", Arrays.asList(args)));
-    }
-
-    static void javac(String[] args) {
-        report("javac", args);
-        JAVAC_TOOL.run(System.out, System.err, args);
+    private static void writeEntry(JarOutputStream jar, String name, byte[] bytes) throws IOException {
+        jar.putNextEntry(new JarEntry(name));
+        jar.write(bytes);
+        jar.closeEntry();
     }
 
     public static void main(String[] args) throws Exception {
-        Path src = Paths.get("bug8321413");
-        Path imageDir = src.resolve("out-jlink");
-        Path mainModulePath = src.resolve("bug8321413x");
-
-        StringJoiner mainModuleInfoContent = new StringJoiner(";\n  exports ", "module bug8321413x {\n  exports ", ";\n}");
-
-        for (int i = 0; i < 20000; i++) {
-            String packageName = "p" + i;
-            String className = "C" + i;
-
-            Path packagePath = Files.createDirectories(mainModulePath.resolve(packageName));
-
-            StringBuilder classContent = new StringBuilder("package ");
-            classContent.append(packageName).append(";\n");
-            classContent.append("class ").append(className).append(" {}\n");
-            Files.writeString(packagePath.resolve(className + ".java"), classContent.toString());
-
-            mainModuleInfoContent.add(packageName);
+        Path module = Path.of("bug8321413x.jar");
+        Path imageDir = Path.of("out-jlink");
+        var descriptor = ModuleDescriptor.newModule("bug8321413x");
+        var classFile = ClassFile.of();
+        try (var jar = new JarOutputStream(Files.newOutputStream(module))) {
+            for (int i = 0; i < 20000; i++) {
+                String pkg = "p" + i;
+                descriptor.exports(pkg);
+                writeEntry(jar, pkg + "/C.class", classFile.build(ClassDesc.of(pkg, "C"), cb -> {}));
+            }
+            descriptor.packages(Set.of("testpackage"));
+            var mainClass = ClassDesc.of("testpackage", "JLink20000PackagesTest");
+            var mainType = MethodTypeDesc.of(CD_void, CD_String.arrayType());
+            writeEntry(jar, "testpackage/JLink20000PackagesTest.class", classFile.build(mainClass,
+                    cb -> cb.withMethodBody("main", mainType, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                            code -> code.return_())));
+            writeEntry(jar, "module-info.class", ModuleInfoWriter.toBytes(descriptor.build()));
         }
 
-        // create module reading the generated modules
-        Path mainModuleInfo = mainModulePath.resolve("module-info.java");
-        Files.writeString(mainModuleInfo, mainModuleInfoContent.toString());
-
-        Path mainClassDir = mainModulePath.resolve("testpackage");
-        Files.createDirectories(mainClassDir);
-
-        Files.writeString(mainClassDir.resolve("JLink20000PackagesTest.java"), """
-                package testpackage;
-
-                public class JLink20000PackagesTest {
-                    public static void main(String[] args) throws Exception {
-                        System.out.println("JLink20000PackagesTest started.");
-                    }
-                }
-                """);
-
-        String out = src.resolve("out").toString();
-        javac(new String[]{
-                "-d", out,
-                "--module-source-path", src.toString(),
-                "--module", "bug8321413x"
-        });
-
         JImageGenerator.getJLinkTask()
-                .modulePath(out)
+                .modulePath(module.toString())
                 .output(imageDir)
                 .addMods("bug8321413x")
                 .call()

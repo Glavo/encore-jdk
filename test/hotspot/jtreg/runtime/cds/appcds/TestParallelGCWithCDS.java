@@ -92,31 +92,23 @@ public class TestParallelGCWithCDS {
     static void test(boolean dumpWithParallel, boolean execWithParallel, boolean useSmallRegions) throws Exception {
         String dumpGC = dumpWithParallel ? Parallel : G1;
         String execGC = execWithParallel ? Parallel : G1;
-        String small1 = useSmallRegions ? "-Xmx256m" : "-showversion";
-        String small2 = useSmallRegions ? "-XX:ObjectAlignmentInBytes=64" : "-showversion";
+        String[] options = { "-Xlog:cds" };
+        if (Platform.is64bit()) {
+            options = TestCommon.concat(options, useCompressedOops ? "-XX:+UseCompressedOops" : "-XX:-UseCompressedOops");
+        }
+        if (useSmallRegions) {
+            options = TestCommon.concat(options, "-Xmx256m", "-XX:ObjectAlignmentInBytes=64");
+        }
         String errMsg = "Cannot use CDS heap data. Selected GC not compatible -XX:-UseCompressedOops";
-        String coops = useCompressedOops ? "-XX:+UseCompressedOops" : "-XX:-UseCompressedOops";
         OutputAnalyzer out;
 
         System.out.println("0. Dump with " + dumpGC);
-        out = TestCommon.dump(helloJar,
-                              new String[] {"Hello"},
-                              dumpGC,
-                              small1,
-                              small2,
-                              coops,
-                              "-Xlog:cds");
+        out = TestCommon.dump(helloJar, new String[] {"Hello"}, TestCommon.concat(options, dumpGC));
         out.shouldContain("Dumping shared data to file:");
         out.shouldHaveExitValue(0);
 
         System.out.println("1. Exec with " + execGC);
-        out = TestCommon.exec(helloJar,
-                              execGC,
-                              small1,
-                              small2,
-                              coops,
-                              "-Xlog:cds",
-                              "Hello");
+        out = TestCommon.exec(helloJar, TestCommon.concat(options, execGC, "Hello"));
         out.shouldContain(HELLO);
         out.shouldNotContain(errMsg);
         out.shouldHaveExitValue(0);
@@ -125,14 +117,7 @@ public class TestParallelGCWithCDS {
             // We dumped with G1, so we have an archived heap. At exec time, try to load them into
             // a small ParallelGC heap that may be too small.
             System.out.println("2. Exec with " + execGC);
-            out = TestCommon.exec(helloJar,
-                                    execGC,
-                                    small1,
-                                    small2,
-                                    "-Xmx4m",
-                                    coops,
-                                    "-Xlog:cds",
-                                    "Hello");
+            out = TestCommon.exec(helloJar, TestCommon.concat(options, execGC, "-Xmx4m", "Hello"));
             if (out.getExitValue() == 0) {
                 out.shouldContain(HELLO);
                 out.shouldNotContain(errMsg);

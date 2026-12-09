@@ -36,7 +36,7 @@
  *        jdk.test.lib.Platform
  *        jdk.test.lib.process.*
  *        MRTestBase
- * @run testng/timeout=1200 ApiValidatorTest
+ * @run testng/othervm/timeout=1200 -Duser.language=en -Duser.country=US ApiValidatorTest
  */
 
 import jdk.test.lib.process.OutputAnalyzer;

@@ -23,7 +23,7 @@
 package jdk.jpackage.internal;
 
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import jdk.jpackage.internal.model.PackagerException;
 import org.junit.jupiter.api.Test;
@@ -50,7 +50,7 @@ public class DeployParamsTest {
         initParamsAppName();
         var ex = assertThrowsExactly(PackagerException.class, () -> setAppNameAndValidate(appName));
 
-        assertTrue(ex.getMessage().startsWith("Error: Invalid Application name"));
+        assertEquals(new PackagerException("ERR_InvalidAppName", appName).getMessage(), ex.getMessage());
     }
 
     // Returns deploy params initialized to pass all validation, except for

@@ -29,13 +29,17 @@
  * @summary Test that informational options use the correct streams
  */
 
+import java.util.ArrayList;
+import java.util.List;
 import jdk.test.lib.process.ProcessTools;
 import jdk.test.lib.process.OutputAnalyzer;
 
 public class InfoStreams {
 
     public static OutputAnalyzer run(String ... opts) throws Exception {
-        return ProcessTools.executeTestJava(opts).shouldHaveExitValue(0);
+        var args = new ArrayList<>(List.of("-Duser.language=en"));
+        args.addAll(List.of(opts));
+        return ProcessTools.executeTestJava(args).shouldHaveExitValue(0);
     }
 
     private static final String

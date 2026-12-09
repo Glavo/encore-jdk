@@ -775,7 +775,7 @@ public class JPackageCommand extends CommandArguments<JPackageCommand> {
 
     public JPackageCommand validateOutput(CannedFormattedString... str) {
         // Will look up the given errors in the order they are specified.
-        Stream.of(str).map(this::getValue)
+        Stream.of(str).map(this::getValue).flatMap(String::lines)
                 .map(TKit::assertTextStream)
                 .reduce(TKit.TextStreamVerifier.group(),
                         TKit.TextStreamVerifier.Group::add,
@@ -796,19 +796,20 @@ public class JPackageCommand extends CommandArguments<JPackageCommand> {
         Executor exec = new Executor()
                 .saveOutput(saveConsoleOutput).dumpOutput(!suppressOutput)
                 .discardStdout(discardStdout).discardStderr(discardStderr)
-                .setDirectory(executeInDirectory)
-                .addArguments(args);
+                .setDirectory(executeInDirectory);
 
         if (isWithToolProvider()) {
             exec.setToolProvider(defaultToolProvider.orElseGet(JavaTool.JPACKAGE::asToolProvider));
         } else {
             exec.setExecutable(JavaTool.JPACKAGE);
+            var charset = java.nio.charset.Charset.defaultCharset().name();
+            exec.addArguments("-J-Dstdout.encoding=" + charset, "-J-Dstderr.encoding=" + charset);
             if (TKit.isWindows()) {
                 exec.setWindowsTmpDir(System.getProperty("java.io.tmpdir"));
             }
         }
 
-        return exec;
+        return exec.addArguments(args);
     }
 
     public Executor.Result execute() {

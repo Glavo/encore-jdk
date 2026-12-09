@@ -36,7 +36,7 @@
  *          jdk.compiler
  * @library /test/lib ../lib
  * @build tests.* jdk.test.lib.util.ModuleInfoWriter
- * @run testng JLinkNegativeTest
+ * @run testng/othervm -Duser.language=en -Duser.country=US JLinkNegativeTest
  */
 
 import java.io.File;

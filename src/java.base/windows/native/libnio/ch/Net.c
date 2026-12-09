@@ -429,7 +429,8 @@ Java_sun_nio_ch_Net_setIntOption0(JNIEnv *env, jclass clazz, jobject fdo,
         return;
     }
 
-    if (mayNeedConversion) {
+    // Apply Winsock traffic class handling even when the protocol family is known.
+    if (mayNeedConversion || (level == IPPROTO_IP && opt == IP_TOS)) {
         n = NET_SetSockOpt(fdval(env, fdo), level, opt, parg, arglen);
     } else {
         n = setsockopt(fdval(env, fdo), level, opt, parg, arglen);

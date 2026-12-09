@@ -33,6 +33,7 @@
  * Pat Fisher, Mike Judd.
  */
 
+import jdk.internal.vm.ContinuationSupport;
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
@@ -54,37 +55,41 @@ public class ReentrantReadWriteLock20Test extends JSR166TestCase {
     private void test66kReaders(boolean fairness) throws InterruptedException {
         final var failure = new AtomicReference<Throwable>();
         final var lock = new ReentrantReadWriteLock(fairness);
-        final var numThreads = 0x10000;
+        final int totalHolds = 1 << 16;
+        // Bound virtual threads need one native thread each. Use reentrant holds
+        // to exercise the same aggregate read count on these VMs.
+        final int numThreads = ContinuationSupport.isSupported() ? totalHolds : 64;
+        final int holdsPerThread = totalHolds / numThreads;
         final var threads = new ArrayDeque<Thread>(numThreads);
+        final var ready = new CountDownLatch(numThreads);
         final var latch = new CountDownLatch(1);
         try {
-            for(int i = 0; i < numThreads && failure.get() == null;++i) {
+            for (int i = 0; i < numThreads; i++) {
                 var t = Thread.ofVirtual().unstarted(() -> {
-
+                    int acquired = 0;
                     try {
-                        lock.readLock().lock();
+                        try {
+                            for (; acquired < holdsPerThread; acquired++) {
+                                lock.readLock().lock();
+                            }
+                        } finally {
+                            ready.countDown();
+                        }
+                        latch.await();
                     } catch (Throwable ex) {
                         failure.compareAndSet(null, ex);
-                        return;
-                    }
-
-                    try {
-                        while (latch.getCount() > 0) {
-                            try {
-                                latch.await();
-                            } catch (InterruptedException ie) {
-                                failure.compareAndSet(null, ie);
-                            }
+                    } finally {
+                        for (int j = 0; j < acquired; j++) {
+                            lock.readLock().unlock();
                         }
                     }
-                    finally {
-                        lock.readLock().unlock();
-                    }
                 });
-
                 threads.addLast(t);
                 t.start();
             }
+            ready.await();
+            assertEquals(null, failure.get());
+            assertEquals(totalHolds, lock.getReadLockCount());
         } finally {
             latch.countDown(); // Make sure waiters are signalled
             Thread next;

@@ -93,33 +93,23 @@ public class TestEpsilonGCWithCDS {
     static void test(boolean dumpWithEpsilon, boolean execWithEpsilon, boolean useSmallRegions) throws Exception {
         String dumpGC = dumpWithEpsilon ? Epsilon : G1;
         String execGC = execWithEpsilon ? Epsilon : G1;
-        String small1 = useSmallRegions ? "-Xmx256m" : "-showversion";
-        String small2 = useSmallRegions ? "-XX:ObjectAlignmentInBytes=64" : "-showversion";
+        String[] options = { experiment, "-Xlog:cds" };
+        if (Platform.is64bit()) {
+            options = TestCommon.concat(options, useCompressedOops ? "-XX:+UseCompressedOops" : "-XX:-UseCompressedOops");
+        }
+        if (useSmallRegions) {
+            options = TestCommon.concat(options, "-Xmx256m", "-XX:ObjectAlignmentInBytes=64");
+        }
         String errMsg = "Cannot use CDS heap data. Selected GC not compatible -XX:-UseCompressedOops";
-        String coops = useCompressedOops ? "-XX:+UseCompressedOops" : "-XX:-UseCompressedOops";
         OutputAnalyzer out;
 
         System.out.println("0. Dump with " + dumpGC);
-        out = TestCommon.dump(helloJar,
-                              new String[] {"Hello"},
-                              experiment,
-                              dumpGC,
-                              small1,
-                              small2,
-                              coops,
-                              "-Xlog:cds");
+        out = TestCommon.dump(helloJar, new String[] {"Hello"}, TestCommon.concat(options, dumpGC));
         out.shouldContain("Dumping shared data to file:");
         out.shouldHaveExitValue(0);
 
         System.out.println("1. Exec with " + execGC);
-        out = TestCommon.exec(helloJar,
-                              experiment,
-                              execGC,
-                              small1,
-                              small2,
-                              coops,
-                              "-Xlog:cds",
-                              "Hello");
+        out = TestCommon.exec(helloJar, TestCommon.concat(options, execGC, "Hello"));
         out.shouldContain(HELLO);
         out.shouldNotContain(errMsg);
         out.shouldHaveExitValue(0);

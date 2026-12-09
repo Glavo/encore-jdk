@@ -64,8 +64,8 @@ public class OsVersionTest {
         } else if (Platform.isWindows()) {
             OutputAnalyzer output = ProcessTools.executeProcess("cmd", "/c", "ver");
             output.shouldHaveExitValue(0);
-            String version = output.firstMatch(".+\\[Version ([0-9.]+)\\]", 1);
-            if (version == null || !version.startsWith(osVersion)) {
+            String version = output.firstMatch("\\b([0-9]+(?:\\.[0-9]+)+)\\]", 1);
+            if (version == null || !(version.equals(osVersion) || version.startsWith(osVersion + "."))) {
                 throw new Error(osVersion + " != " + version);
             }
         } else {

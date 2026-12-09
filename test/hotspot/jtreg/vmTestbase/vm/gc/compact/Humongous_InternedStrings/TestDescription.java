@@ -38,7 +38,7 @@
  * @library /vmTestbase
  *          /test/lib
  * @run main/othervm
- *      -Xmx2G
+ *      -XX:MaxRAM=2G -XX:MaxRAMPercentage=100
  *      -XX:-UseGCOverheadLimit
  *      vm.gc.compact.Compact
  *      -gp interned(randomString)

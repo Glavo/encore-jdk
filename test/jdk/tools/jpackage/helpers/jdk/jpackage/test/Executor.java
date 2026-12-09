@@ -674,7 +674,7 @@ public final class Executor extends CommandArguments<Executor> {
         }
 
         Optional<String> bufferContents() {
-            return buf.map(ByteArrayOutputStream::toString);
+            return buf.map(bytes -> bytes.toString(ps.charset()));
         }
 
         static Builder build() {

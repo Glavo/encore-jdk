@@ -38,7 +38,7 @@ import javax.security.auth.login.LoginException;
  * @summary Test case for RFE: 4703361. Tests the Dynamic Configuration of
  * Authentication Modules with different methods
  * @compile SmartLoginModule.java DummyLoginModule.java MyConfiguration.java
- * @run main/othervm DynamicConfigurationTest
+ * @run main/othervm -Duser.language=en -Duser.country=US DynamicConfigurationTest
  */
 public class DynamicConfigurationTest {
 

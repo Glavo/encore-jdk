@@ -27,7 +27,7 @@
  *          system path
  * @library /test/lib
  * @build jdk.test.lib.Platform jdk.test.lib.net.URIBuilder
- * @run junit/othervm MapToPathTest
+ * @run junit/othervm -Duser.language=en -Duser.country=US MapToPathTest
  */
 
 import java.io.IOException;

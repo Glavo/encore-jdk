@@ -47,15 +47,12 @@ import org.junit.jupiter.api.Test;
 public class DebugOptions {
 
     static final String DATE_REGEX = "\\d{4}-\\d{2}-\\d{2}";
-    static final String EXPECTED_PROP_REGEX =
-            "properties\\[.*\\|main|" + DATE_REGEX + ".*\\]:";
+    static final String LOG_PREFIX = "\\[.*\\|main\\|.*\\|" + DATE_REGEX + ".*\\]:";
+    static final String EXPECTED_PROP_REGEX = "properties" + LOG_PREFIX;
     static final String EXPECTED_PROP_KEYSTORE_REGEX =
-            "properties\\[.*\\|main|" + DATE_REGEX +
-            ".*\\Rkeystore\\[.*\\|main|" + DATE_REGEX + ".*\\]:";
+            EXPECTED_PROP_REGEX + ".*\\Rkeystore" + LOG_PREFIX;
     static final String EXPECTED_ALL_REGEX =
-            "properties\\[.*\\|main.*\\|" + DATE_REGEX +
-            ".*\\]((.*\\R)*)keystore\\[.*\\|main.*\\|"
-            + DATE_REGEX + ".*\\]:";
+            EXPECTED_PROP_REGEX + "(?s:.*?)^keystore" + LOG_PREFIX;
 
     private static final List<String[]> patternMatches = List.of(
             // test for thread and timestamp info

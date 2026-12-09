@@ -38,6 +38,7 @@ import static javax.security.auth.login.AppConfigurationEntry.LoginModuleControl
  *          from logout method after login failure
  * @modules jdk.security.auth
  *          java.management
+ * @run main/othervm -Duser.language=en -Duser.country=US SafeLogout
  */
 public class SafeLogout {
 

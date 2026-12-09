@@ -27,7 +27,7 @@
  *          file system
  * @library /test/lib
  * @build jdk.test.lib.Platform jdk.test.lib.net.URIBuilder
- * @run junit/othervm CustomFileSystemTest
+ * @run junit/othervm -Duser.language=en -Duser.country=US CustomFileSystemTest
  */
 
 import java.io.IOException;

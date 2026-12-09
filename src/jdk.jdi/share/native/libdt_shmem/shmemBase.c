@@ -790,7 +790,7 @@ createTransport(const char *address, SharedMemoryTransport **transportPtr)
     memset(transport, 0, sizeof(*transport));
 
     if ((address == NULL) || (address[0] == '\0')) {
-        SharedMemoryArg arg;
+        SharedMemoryArg arg = {0};
         arg.size = sizeof(SharedListener);
         error = createWithGeneratedName("javadebug", transport->name,
                                         createSharedMem, &arg);

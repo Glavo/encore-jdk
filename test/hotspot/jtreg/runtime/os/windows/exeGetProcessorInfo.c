@@ -35,43 +35,65 @@ int main()
   }
 
   printf("IsWindowsServer: %d\n", IsWindowsServer() ? 1 : 0);
-  printf("Active processor count across all processor groups: %d\n", active_processor_count);
 
-  USHORT group_count = 0;
-
-  if (GetProcessGroupAffinity(GetCurrentProcess(), &group_count, NULL) == 0) {
-    DWORD last_error = GetLastError();
-    if (last_error == ERROR_INSUFFICIENT_BUFFER) {
-      if (group_count == 0) {
-        printf("Unexpected group count of 0 from GetProcessGroupAffinity.\n");
-        return 1;
-      }
-    } else {
-      printf("GetActiveProcessorCount failed with error: %x\n", GetLastError());
-      return 1;
-    }
-  } else {
-    printf("Unexpected GetProcessGroupAffinity success result.\n");
+  USHORT group_count = GetActiveProcessorGroupCount();
+  PUSHORT groups = calloc(group_count, sizeof(*groups));
+  if (groups == NULL || !GetProcessGroupAffinity(GetCurrentProcess(), &group_count, groups)) {
+    printf("GetProcessGroupAffinity failed: %lu\n", GetLastError());
+    free(groups);
     return 1;
   }
 
-  PUSHORT group_array = (PUSHORT)malloc(group_count * sizeof(USHORT));
-  if (group_array == NULL) {
-    printf("malloc failed.\n");
+  // The child JVM inherits both the job's permitted groups and the process affinity.
+  // A job can restrict the CPUs even when the system has just one group.
+  BOOL in_job;
+  DWORD bytes = 0;
+  GROUP_AFFINITY* affinity = NULL;
+  if (!IsProcessInJob(GetCurrentProcess(), NULL, &in_job)) {
+    free(groups);
     return 1;
+  }
+  if (in_job && !QueryInformationJobObject(NULL, JobObjectGroupInformationEx, NULL, 0, &bytes)
+      && GetLastError() == ERROR_INSUFFICIENT_BUFFER && bytes != 0) {
+    affinity = malloc(bytes);
+    if (affinity == NULL || !QueryInformationJobObject(NULL, JobObjectGroupInformationEx, affinity, bytes, &bytes)) {
+      free(affinity);
+      free(groups);
+      return 1;
+    }
   }
 
   printf("Active processors per group: ");
-  for (USHORT i=0; i < group_count; i++) {
-    DWORD active_processors_in_group = GetActiveProcessorCount(i);
-    if (active_processors_in_group == 0) {
-      printf("GetActiveProcessorCount(%d) failed with error: %x\n", i, GetLastError());
+  if (affinity != NULL) {
+    active_processor_count = 0;
+    for (DWORD i = 0; i < bytes / sizeof(*affinity); i++) {
+      DWORD count = 0;
+      for (KAFFINITY mask = affinity[i].Mask; mask != 0; mask &= mask - 1) {
+        count++;
+      }
+      if (count != 0) {
+        printf("%lu,", count);
+        active_processor_count += count;
+      }
+    }
+  } else if (group_count == 1) {
+    DWORD_PTR mask, system_mask;
+    if (!GetProcessAffinityMask(GetCurrentProcess(), &mask, &system_mask)) {
+      free(groups);
       return 1;
     }
-
-    printf("%d,", active_processors_in_group);
+    active_processor_count = 0;
+    for (; mask != 0; mask &= mask - 1) {
+      active_processor_count++;
+    }
+    printf("%lu,", active_processor_count);
+  } else {
+    for (USHORT i = 0; i < group_count; i++) {
+      printf("%lu,", GetActiveProcessorCount(groups[i]));
+    }
   }
-
-  free(group_array);
+  printf("\nActive processor count across all processor groups: %lu\n", active_processor_count);
+  free(affinity);
+  free(groups);
   return 0;
 }

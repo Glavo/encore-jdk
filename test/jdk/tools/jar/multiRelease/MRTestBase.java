@@ -129,6 +129,8 @@ public class MRTestBase {
         List<String> commands = new ArrayList<>();
         commands.add(jar);
         commands.addAll(Utils.getForwardVmOptions());
+        commands.add("-J-Duser.language=en");
+        commands.add("-J-Duser.country=US");
         Stream.of(args).forEach(x -> commands.add(x));
         ProcessBuilder p = new ProcessBuilder(commands);
         if (stdinSource != null)

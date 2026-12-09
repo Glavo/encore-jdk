@@ -1682,6 +1682,15 @@ public abstract class SunFontManager implements FontSupport, FontManagerForSGE {
             return false;
         }
         checkForUnreferencedFontFiles();
+        // GDI's LF_FACESIZE includes the terminator. Read family names from
+        // the font files if any GDI name may have been truncated.
+        if (FontUtilities.isWindows) {
+            for (String name : fontToFamilyNameMap.values()) {
+                if (name.length() == 31) {
+                    return false;
+                }
+            }
+        }
         for (String name : fontToFamilyNameMap.values()) {
             familyNames.put(name.toLowerCase(requestedLocale), name);
         }
@@ -3305,7 +3314,8 @@ public abstract class SunFontManager implements FontSupport, FontManagerForSGE {
          * names for the current default locale so long as it is the same
          * as the start-up system locale, rather than loading all fonts.
          */
-        if (requestedLocale.equals(getSystemStartupLocale()) &&
+        if (!requestedLocale.equals(Locale.ROOT) &&
+            requestedLocale.equals(getSystemStartupLocale()) &&
             getFamilyNamesFromPlatform(familyNames, requestedLocale)) {
             /* Augment platform names with JRE font family names */
             getJREFontFamilyNames(familyNames, requestedLocale);

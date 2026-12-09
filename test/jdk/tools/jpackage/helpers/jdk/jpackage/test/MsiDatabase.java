@@ -330,7 +330,8 @@ final class MsiDatabase {
          */
         static IdtFileHeader loadFromTextArchiveFile(Path idtFile) {
             var charset = StandardCharsets.US_ASCII;
-            try (var stream = Files.lines(idtFile, charset)) {
+            // A buffered read of the header can also read bytes from the table body.
+            try (var stream = Files.lines(idtFile, StandardCharsets.ISO_8859_1)) {
                 var headerLines = stream.limit(3).toList();
                 if (headerLines.size() != 3) {
                     throw new IllegalArgumentException(String.format(
@@ -342,7 +343,8 @@ final class MsiDatabase {
                 var header = headerLines.get(2).split("\t", 4);
                 if (header.length == 3) {
                     if (Pattern.matches("^[1-9]\\d+$", header[0])) {
-                        charset = Charset.forName(header[0]);
+                        charset = header[0].equals("65001") ? StandardCharsets.UTF_8
+                                : Charset.forName("cp" + header[0]);
                     } else {
                         throw new IllegalArgumentException(String.format(
                                 "Unexpected charset name [%s] in [%s] file", header[0], idtFile));
@@ -371,6 +373,7 @@ final class MsiDatabase {
     private final Set<String> DIRECTORY_PROPERTIES = Set.of(
             "DesktopFolder",
             "LocalAppDataFolder",
+            "ProgramFilesFolder",
             "ProgramFiles64Folder",
             "ProgramMenuFolder"
     );

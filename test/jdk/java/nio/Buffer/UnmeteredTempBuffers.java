@@ -25,7 +25,7 @@
  * @test
  * @bug 8344882
  * @summary Deallocation failure for temporary buffers
- * @run junit/othervm -XX:MaxDirectMemorySize=32768 UnmeteredTempBuffers
+ * @run main/othervm -XX:MaxDirectMemorySize=32768 UnmeteredTempBuffers
  */
 import java.io.InputStream;
 import java.io.IOException;
@@ -35,14 +35,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import static java.nio.file.StandardOpenOption.*;
 
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import static org.junit.jupiter.api.Assertions.*;
-
 public class UnmeteredTempBuffers {
-    @ParameterizedTest
-    @ValueSource(ints = {16384, 32768, 32769, 65536})
-    void testFileChannel(int cap) throws IOException {
+    public static void main(String[] args) throws IOException {
+        for (int capacity : new int[] {16384, 32768, 32769, 65536}) {
+            testFileChannel(capacity);
+            testInputStream(capacity);
+        }
+    }
+
+    private static void testFileChannel(int cap) throws IOException {
         Path file = Files.createTempFile("prefix", "suffix");
         try (FileChannel ch = FileChannel.open(file, WRITE, DELETE_ON_CLOSE)) {
             ByteBuffer buf = ByteBuffer.wrap(new byte[cap]);
@@ -56,9 +57,7 @@ public class UnmeteredTempBuffers {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {16384, 32768, 32769, 65536})
-    void testInputStream(int cap) throws IOException {
+    private static void testInputStream(int cap) throws IOException {
         Path file = Files.createTempFile("prefix", "suffix");
         try {
             byte[] bytes = new byte[cap];

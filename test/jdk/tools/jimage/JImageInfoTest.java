@@ -27,7 +27,7 @@
  * @library /test/lib
  * @modules jdk.jlink/jdk.tools.jimage
  * @build jdk.test.lib.Asserts
- * @run main JImageInfoTest
+ * @run main/othervm -Duser.language=en -Duser.country=US JImageInfoTest
  */
 
 import java.util.Arrays;

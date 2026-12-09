@@ -178,7 +178,8 @@ public final class WinShortcutVerifier {
         Path path;
         switch (type) {
             case COMMON_START_MENU, USER_START_MENU -> {
-                path = Path.of(cmd.getArgumentValue("--win-menu-group", () -> "Unknown"), name);
+                path = Path.of(cmd.getArgumentValue("--win-menu-group",
+                        () -> JPackageStringBundle.MAIN.cannedFormattedString("param.menu-group.default").getValue()), name);
             }
             default -> {
                 path = Path.of(name);

@@ -843,7 +843,7 @@ Java_java_io_WinNTFileSystem_rename0(JNIEnv *env, jobject this, jobject from,
     jboolean rv = JNI_FALSE;
     WCHAR *frompath = fileToNTPath(env, from, ids.path);
     WCHAR *topath = fileToNTPath(env, to, ids.path);
-    if (frompath != NULL && topath != NULL && _wrename(frompath, topath) == 0) {
+    if (frompath != NULL && topath != NULL && MoveFileExW(frompath, topath, MOVEFILE_COPY_ALLOWED)) {
         rv = JNI_TRUE;
     }
     free(frompath);

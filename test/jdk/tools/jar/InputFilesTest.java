@@ -32,7 +32,7 @@
  * @modules jdk.jartool
  * @build jdk.test.lib.Platform
  *        jdk.test.lib.util.FileUtils
- * @run testng InputFilesTest
+ * @run testng/othervm -Duser.language=en -Duser.country=US InputFilesTest
  */
 
 import org.testng.Assert;

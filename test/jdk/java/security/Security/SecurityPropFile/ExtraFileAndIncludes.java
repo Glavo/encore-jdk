@@ -40,6 +40,8 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.CharBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -215,14 +217,25 @@ public class ExtraFileAndIncludes {
         ex.assertSuccess();
     }
 
+    // These filenames also travel through -D options on the native command line.
+    private static char unicodeFileChar() {
+        var encoder = Charset.forName(System.getProperty("native.encoding")).newEncoder();
+        for (char c : new char[] {'\u2022', '\u4e2d', '\u00b7'}) {
+            if (encoder.canEncode(c)) {
+                return c;
+            }
+        }
+        return '\u2022';
+    }
+
     static void testUnicodeIncludes1(Executor ex, FilesManager filesMgr)
             throws Exception {
-        specialCharsIncludes(ex, filesMgr, '\u2022', ExtraMode.PATH_ABS, true);
+        specialCharsIncludes(ex, filesMgr, unicodeFileChar(), ExtraMode.PATH_ABS, true);
     }
 
     static void testUnicodeIncludes2(Executor ex, FilesManager filesMgr)
             throws Exception {
-        specialCharsIncludes(ex, filesMgr, '\u2022', ExtraMode.FILE_URI, true);
+        specialCharsIncludes(ex, filesMgr, unicodeFileChar(), ExtraMode.FILE_URI, true);
     }
 
     static void testUnicodeIncludes3(Executor ex, FilesManager filesMgr)
@@ -230,7 +243,7 @@ public class ExtraFileAndIncludes {
         // Backward compatibility check. Malformed URLs such as
         // file:/tmp/extra•.properties are supported for the extra file.
         // However, relative includes are not allowed in these cases.
-        specialCharsIncludes(ex, filesMgr, '\u2022',
+        specialCharsIncludes(ex, filesMgr, unicodeFileChar(),
                 ExtraMode.RAW_FILE_URI1, false);
     }
 
@@ -239,7 +252,7 @@ public class ExtraFileAndIncludes {
         // Backward compatibility check. Malformed URLs such as
         // file:///tmp/extra•.properties are supported for the extra file.
         // However, relative includes are not allowed in these cases.
-        specialCharsIncludes(ex, filesMgr, '\u2022',
+        specialCharsIncludes(ex, filesMgr, unicodeFileChar(),
                 ExtraMode.RAW_FILE_URI2, false);
     }
 
@@ -853,7 +866,7 @@ final class Executor {
         addSystemPropertiesAsJvmArgs(command);
         command.add(ExtraFileAndIncludes.class.getSimpleName());
         command.add(RUNNER_ARG);
-        oa = ProcessTools.executeProcess(new ProcessBuilder(command));
+        oa = ProcessTools.executeProcess(new ProcessBuilder(command), null, StandardCharsets.UTF_8);
         oa.shouldHaveExitValue(successExpected ? 0 : 1);
         for (String output : ALWAYS_UNEXPECTED_LOG_MSGS) {
             oa.shouldNotContain(output);

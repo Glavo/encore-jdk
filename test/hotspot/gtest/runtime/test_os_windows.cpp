@@ -771,19 +771,22 @@ TEST_VM(os_windows, large_page_init_multiple_sizes) {
     return;
   }
 
-  // Set LargePageSizeInBytes to 4 times the minimum page size
-  FLAG_SET_CMDLINE(LargePageSizeInBytes, 4 * min_size); // Set a value for multiple page sizes
-
-  // Initialize large page settings
+  size_t requested_size = 4 * min_size;
+#ifdef IA32
+  // IA-32 supports page sizes up to 4 MiB even with all page sizes enabled.
+  requested_size = MIN2(requested_size, size_t(4 * M));
+#endif
+  ASSERT_EQ(FLAG_SET_CMDLINE(LargePageSizeInBytes, requested_size), JVMFlag::SUCCESS);
   os::large_page_init();
-
-  // Verify that large pages are enabled
-  EXPECT_TRUE(UseLargePages) << "UseLargePages should be true after initialization for LargePageSizeInBytes = 4 * min_size";
-
-  // Verify that decided_large_page_size is greater than the default page size
-  const size_t default_page_size = os::vm_page_size();
-  size_t decided_large_page_size = os::win32::large_page_init_decide_size();
-  EXPECT_GT(decided_large_page_size, default_page_size) << "Large page size should be greater than the default page size for LargePageSizeInBytes = 4 * min_size";
+#ifdef IA32
+  if (min_size > 4 * M) {
+    EXPECT_FALSE(UseLargePages);
+    return;
+  }
+#endif
+  EXPECT_TRUE(UseLargePages);
+  size_t decided_large_page_size = os::large_page_size();
+  EXPECT_EQ(decided_large_page_size, requested_size);
 
 #if !defined(IA32)
   size_t page_size_count = 0;
@@ -839,23 +842,14 @@ TEST_VM(os_windows, large_page_init_decide_size) {
   }
 
 #if defined(IA32) || defined(AMD64)
-  FLAG_SET_CMDLINE(LargePageSizeInBytes, 5 * M); // Set large page size to 5MB
-  if (!EnableAllLargePageSizesForWindows) {
-    decided_size = os::win32::large_page_init_decide_size(); // Recalculate decided size
-    EXPECT_EQ(decided_size, 0) << "Expected decided size to be 0 for large pages bigger than 4mb on IA32 or AMD64";
+  ASSERT_EQ(FLAG_SET_CMDLINE(LargePageSizeInBytes, 8 * M), JVMFlag::SUCCESS);
+  if (BytesPerWord == 4 || !EnableAllLargePageSizesForWindows) {
+    EXPECT_EQ(os::win32::large_page_init_decide_size(), 0u);
   }
 #endif
 
-  // Additional check for non-multiple of minimum size
-  // Set an arbitrary large page size which is not a multiple of min_size
-  FLAG_SET_CMDLINE(LargePageSizeInBytes, 5 * min_size + 1);
-
-  // Recalculate decided size
-  decided_size = os::win32::large_page_init_decide_size();
-
-  // Assert that the decided size defaults to minimum page size when LargePageSizeInBytes
-  // is not a multiple of the minimum size, assuming conditions are always met
-  EXPECT_EQ(decided_size, 0) << "Expected decided size to default to 0 when LargePageSizeInBytes is not a multiple of minimum size";
+  // Non-powers of two are rejected before large page selection.
+  EXPECT_NE(FLAG_SET_CMDLINE(LargePageSizeInBytes, 5 * min_size + 1), JVMFlag::SUCCESS);
 }
 
 class ReserveMemorySpecialRunnable : public TestRunnable {

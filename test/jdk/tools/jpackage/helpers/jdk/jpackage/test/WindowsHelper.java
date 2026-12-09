@@ -563,7 +563,8 @@ public class WindowsHelper {
                 "DesktopFolder",
                 SpecialFolderDotNet.Desktop),
 
-        PROGRAM_FILES("ProgramFiles64Folder", SpecialFolderDotNet.ProgramFiles),
+        PROGRAM_FILES("32".equals(System.getProperty("sun.arch.data.model"))
+                ? "ProgramFilesFolder" : "ProgramFiles64Folder", SpecialFolderDotNet.ProgramFiles),
 
         LOCAL_APPLICATION_DATA("LocalAppDataFolder", SpecialFolderDotNet.LocalApplicationData),
         ;

@@ -32,12 +32,9 @@ import java.io.*;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 
-import java.util.Arrays;
 import java.util.Iterator;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import nsk.share.*;
 import nsk.share.jpda.*;
@@ -106,18 +103,6 @@ public class startlis001 {
          * matches the address which was set via connector's arguments.
          * Empty host address causes listening for local connections only (loopback interface).
          * */
-        String hostname = "localhost";
-        List<String> validAddresses = new LinkedList<>();
-        validAddresses.add(hostname);
-        try {
-            Arrays.stream(InetAddress.getAllByName(hostname))
-                    .forEach(address -> validAddresses.add(address.getHostAddress()));
-        } catch (UnknownHostException e) {
-            log.complain("FAILURE: caught UnknownHostException " +
-                    e.getMessage());
-            totalRes = false;
-        }
-
         port = argHandler.getTransportPortIfNotDynamic();
 
         initConnector(port);
@@ -125,17 +110,10 @@ public class startlis001 {
             log.complain("Test case #1 FAILED: unable to start listening");
             totalRes = false;
         } else {
-            String validAddrList = validAddresses.stream()
-                    .map(value -> value + ":" + port)
-                    .collect(Collectors.joining(" or "));
-            log.display("Test case #1: start listening the address " + addr);
-            log.display("Expected addresses: " + validAddrList);
-            final String listenAddr = addr;
-            boolean isValid = validAddresses.stream()
-                    .anyMatch(value -> listenAddr.startsWith(value) && (port == null || listenAddr.endsWith(port)));
-            if (!isValid) {
-                log.complain("Test case #1 FAILED: listening address " + addr +
-                    "\ndoes not match expected address:\n" + validAddrList);
+            log.display("Test case #1: start listening at " + addr);
+            if (!isExpectedAddress(addr, port)) {
+                log.complain("Test case #1 FAILED: expected a loopback address with "
+                        + (port == null ? "an allocated port" : "port " + port) + ", got " + addr);
                 totalRes = false;
             }
             if (!stopListen()) {
@@ -254,6 +232,21 @@ public class startlis001 {
             if ((argVal = arg.value()) != null)
                 log.display("\t\tvalue=" + argVal);
             else log.display("\t\tvalue=NULL");
+        }
+    }
+
+    private static boolean isExpectedAddress(String address, String requestedPort) {
+        int separator = address.lastIndexOf(':');
+        if (separator <= 0) {
+            return false;
+        }
+        try {
+            int port = Integer.parseInt(address.substring(separator + 1));
+            return port > 0 && port <= 65535
+                    && (requestedPort == null || port == Integer.parseInt(requestedPort))
+                    && InetAddress.getByName(address.substring(0, separator)).isLoopbackAddress();
+        } catch (UnknownHostException | NumberFormatException e) {
+            return false;
         }
     }
 

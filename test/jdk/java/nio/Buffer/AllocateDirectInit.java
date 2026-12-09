@@ -28,7 +28,7 @@
  * @library /test/lib
  * @build jdk.test.lib.RandomFactory
  * @summary Verify that newly allocated direct buffers are initialized.
- * @run main/othervm AllocateDirectInit
+ * @run main/othervm -XX:MaxDirectMemorySize=64m AllocateDirectInit
  */
 
 import java.nio.ByteBuffer;

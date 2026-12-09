@@ -158,6 +158,7 @@ public abstract class AbstractLinkableRuntimeTest {
         Path targetJlink = spec.getImageToUse().resolve("bin").resolve(getJlink());
         String[] jlinkCmdArray = new String[] {
                 targetJlink.toString(),
+                "-J-Duser.language=en", "-J-Duser.country=US",
                 "--output", targetImageDir.toString(),
                 "--verbose",
                 "--add-modules", spec.getModules().stream().collect(Collectors.joining(","))

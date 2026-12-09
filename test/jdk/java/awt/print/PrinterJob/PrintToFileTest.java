@@ -24,12 +24,12 @@
 /**
  * @test
  * @key printer
+ * @library /test/lib
  * @bug 7179006
  * @summary Confirm printing to file works.
 */
 
 import java.io.File;
-import java.net.URI;
 import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -37,9 +37,11 @@ import java.awt.print.PageFormat;
 import java.awt.print.Printable;
 import java.awt.print.PrinterJob;
 import java.awt.print.PrinterException;
+import java.nio.file.Files;
 import javax.print.attribute.HashPrintRequestAttributeSet;
 import javax.print.attribute.PrintRequestAttributeSet;
 import javax.print.attribute.standard.Destination;
+import jdk.test.lib.Utils;
 
 public class PrintToFileTest implements Printable {
 
@@ -52,12 +54,15 @@ public class PrintToFileTest implements Printable {
             return;
         }
         pj.setPrintable(new PrintToFileTest(), new PageFormat());
+        System.out.println("Printing to file with " + pj.getPrintService().getName());
         PrintRequestAttributeSet pSet = new HashPrintRequestAttributeSet();
         File file = new File("./out.prn");
+        Files.deleteIfExists(file.toPath());
         pSet.add(new Destination(file.toURI()));
         pj.print(pSet);
-        if (!file.exists()) {
-             throw new RuntimeException("No file created");
+        // The spooler may write the file after print() returns.
+        if (!Utils.waitForCondition(() -> file.length() > 0, Utils.adjustTimeout(10000))) {
+            throw new RuntimeException("No output from " + pj.getPrintService().getName());
         }
     }
 

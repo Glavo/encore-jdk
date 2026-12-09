@@ -578,6 +578,8 @@ JNI_ENTRY_NO_PRESERVE(void, jni_ExceptionDescribe(JNIEnv *env))
                   "in thread \"%s\" ", thread->name());
     }
     if (ex->is_a(vmClasses::Throwable_klass())) {
+      // Java writes the stack trace through a different stream.
+      fflush(defaultStream::error_stream());
       JavaValue result(T_VOID);
       JavaCalls::call_virtual(&result,
                               ex,

@@ -27,7 +27,7 @@
  * @library /test/lib
  * @modules jdk.jlink/jdk.tools.jimage
  * @build jdk.test.lib.Asserts
- * @run main JImageListTest
+ * @run main/othervm -Duser.language=en -Duser.country=US JImageListTest
  */
 
 import java.io.IOException;

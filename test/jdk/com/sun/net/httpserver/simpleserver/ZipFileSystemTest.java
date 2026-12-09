@@ -26,7 +26,7 @@
  * @summary Tests for SimpleFileServer with a root that is of a zip file system
  * @library /test/lib
  * @build jdk.test.lib.Platform jdk.test.lib.net.URIBuilder
- * @run junit/othervm ZipFileSystemTest
+ * @run junit/othervm -Duser.language=en -Duser.country=US ZipFileSystemTest
  */
 
 import java.io.IOException;

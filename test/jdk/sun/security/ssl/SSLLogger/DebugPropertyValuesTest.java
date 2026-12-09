@@ -158,7 +158,7 @@ public class DebugPropertyValuesTest extends SSLSocketTemplate {
                                 "record", "session", "ssl", "sslctx",
                                 "trustmanager", "verbose")),
                 // empty invokes System.Logger use
-                Arguments.of(List.of("-Djavax.net.debug",
+                Arguments.of(List.of("-Djavax.net.debug", "-Duser.language=en",
                         "-Djava.util.logging.config.file=" + LOG_FILE),
                         List.of("handshake", "javax.net.debug.logger",
                                 "keymanager", "packet",  "plaintext",

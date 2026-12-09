@@ -43,7 +43,7 @@ import tests.Helper;
  *          jdk.jlink/jdk.tools.jimage
  *          jdk.compiler
  * @build tests.*
- * @run main JLinkOptionsTest
+ * @run main/othervm -Duser.language=en -Duser.country=US JLinkOptionsTest
  */
 public class JLinkOptionsTest {
 

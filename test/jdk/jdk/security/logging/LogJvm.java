@@ -81,6 +81,8 @@ public final class LogJvm {
             args.add("-Djava.util.logging.config.file=" +
                 Paths.get(System.getProperty("test.src", "."), "logging.properties"));
         }
+        args.add("-Duser.language=en");
+        args.add("-Duser.country=US");
         args.add("--add-exports");
         args.add("java.base/jdk.internal.event=ALL-UNNAMED");
         args.add(clazz.getName());

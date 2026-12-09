@@ -29,7 +29,7 @@
  * @build jdk.test.lib.compiler.CompilerUtils
  *        jdk.test.lib.util.FileUtils
  *        jdk.test.lib.Platform
- * @run testng JmodNegativeTest
+ * @run testng/othervm -Duser.language=en -Duser.country=US JmodNegativeTest
  * @summary Negative tests for jmod
  */
 

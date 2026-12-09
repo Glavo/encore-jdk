@@ -52,42 +52,16 @@ public class TestAvailableProcessors {
     private static final String isWindowsServerMessage = "IsWindowsServer: ";
 
     private static final String runtimeAvailableProcessorsMessage = "Runtime.availableProcessors: ";
-    private static final String osVersionMessage = "OS Version: ";
     private static final String unsupportedPlatformMessage = "The UseAllWindowsProcessorGroups flag is not supported on this Windows version and will be ignored.";
 
-    private static String getWindowsVersion() throws IOException {
-        String systeminfoPath = "systeminfo.exe";
-
-        var processBuilder = new ProcessBuilder(systeminfoPath);
-        OutputAnalyzer outputAnalyzer = new OutputAnalyzer(processBuilder.start());
-        outputAnalyzer.shouldHaveExitValue(0);
-        outputAnalyzer.shouldContain(osVersionMessage);
-        List<String> lines = outputAnalyzer.stdoutAsLines();
-
-        String osVersion = null;
-        for (var line: lines) {
-            if (line.startsWith(osVersionMessage)) {
-                osVersion = line.substring(osVersionMessage.length()).trim();
-                break;
-            }
-        }
-
-        System.out.println("Found OS version: " + osVersion);
-        return osVersion;
-    }
-
     private static boolean getSchedulesAllProcessorGroups(boolean isWindowsServer) throws IOException {
-        String windowsVer = getWindowsVersion();
-        String[] parts = windowsVer.split(" ");
-        String[] versionParts = parts[0].split("\\.");
-
-        if (versionParts.length != 3) {
-            throw new RuntimeException("Unexpected Windows version format.");
-        }
-
-        int major = Integer.parseInt(versionParts[0]);
-        int minor = Integer.parseInt(versionParts[1]);
-        int build = Integer.parseInt(versionParts[2]);
+        var ver = new OutputAnalyzer(new ProcessBuilder("cmd.exe", "/d", "/c", "ver").start());
+        ver.shouldHaveExitValue(0);
+        var match = java.util.regex.Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)(?:\\.\\d+)?\\]").matcher(ver.getStdout());
+        Assert.assertTrue(match.find(), ver.getStdout());
+        int major = Integer.parseInt(match.group(1));
+        int minor = Integer.parseInt(match.group(2));
+        int build = Integer.parseInt(match.group(3));
 
         if (major > 10) {
             return true;

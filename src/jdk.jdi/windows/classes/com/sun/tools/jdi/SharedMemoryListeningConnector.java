@@ -63,14 +63,6 @@ public class SharedMemoryListeningConnector extends GenericListeningConnector {
     {
         String name = argument(ARG_NAME, args).value();
 
-        // if the name argument isn't specified then we use the default
-        // address for the transport service.
-        if (name.length() == 0) {
-            assert transportService instanceof SharedMemoryTransportService;
-            SharedMemoryTransportService ts = (SharedMemoryTransportService)transportService;
-            name = ts.defaultAddress();
-        }
-
         return super.startListening(name, args);
     }
 

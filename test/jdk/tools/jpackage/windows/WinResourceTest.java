@@ -30,6 +30,7 @@ import jdk.jpackage.test.JPackageCommand;
 import jdk.jpackage.test.Annotations.Test;
 import jdk.jpackage.test.Annotations.Parameters;
 import java.util.List;
+import static jdk.jpackage.test.JPackageStringBundle.MAIN;
 import static jdk.jpackage.test.WindowsHelper.WixType.WIX3;
 import static jdk.jpackage.test.WindowsHelper.getWixTypeFromVerboseJPackageOutput;
 
@@ -52,16 +53,18 @@ import static jdk.jpackage.test.WindowsHelper.getWixTypeFromVerboseJPackageOutpu
 
 public class WinResourceTest {
 
-    public WinResourceTest(String wixSource, String expectedLogMessage) {
+    public WinResourceTest(String wixSource, String categoryKey) {
          this.wixSource = wixSource;
-         this.expectedLogMessage = expectedLogMessage;
+         var category = "[" + MAIN.cannedFormattedString(categoryKey).getValue() + "]";
+         this.expectedLogMessage = MAIN.cannedFormattedString("message.using-custom-resource",
+                 category, wixSource).getValue();
     }
 
     @Parameters
     public static List<Object[]> data() {
         return List.of(new Object[][]{
-            {"main.wxs", "Using custom package resource [Main WiX project file]"},
-            {"overrides.wxi", "Using custom package resource [Overrides WiX project file]"},
+            {"main.wxs", "resource.main-wix-file"},
+            {"overrides.wxi", "resource.overrides-wix-file"},
         });
     }
 

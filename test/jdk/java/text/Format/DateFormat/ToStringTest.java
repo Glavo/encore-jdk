@@ -26,7 +26,7 @@
  * @bug 8321545
  * @library /java/text/testlib
  * @summary Ensure value returned by overridden toString method is as expected
- * @run junit ToStringTest
+ * @run junit/othervm -Duser.language=en -Duser.country=US ToStringTest
  */
 
 import java.io.InputStream;

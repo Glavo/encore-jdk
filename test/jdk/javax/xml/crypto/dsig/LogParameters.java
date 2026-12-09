@@ -34,7 +34,7 @@ import java.util.logging.*;
  * values are properly replaced in the logged message.
  * @library /test/lib
  * @modules java.xml.crypto/com.sun.org.slf4j.internal
- * @run main/othervm LogParameters
+ * @run main/othervm -Duser.language=en -Duser.country=US LogParameters
  */
 public class LogParameters {
 

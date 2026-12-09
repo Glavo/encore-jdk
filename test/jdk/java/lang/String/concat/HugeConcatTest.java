@@ -25,7 +25,7 @@
  * @test
  * @bug 8356152
  * @summary Check that huge concatenations throw OutOfMemoryError
- * @requires os.maxMemory > 8G
+ * @requires os.maxMemory > 8G & vm.bits == "64"
  * @run junit/othervm -Xmx8G -XX:+CompactStrings -Dcompact=true HugeConcatTest
  * @run junit/othervm -Xmx8G -XX:-CompactStrings -Dcompact=false HugeConcatTest
  */

@@ -239,6 +239,7 @@ public final class MainClassTest {
         if (appShouldSucceed) {
             cmd.executeAndAssertHelloAppImageCreated();
         } else {
+            cmd.addArguments("--java-options", "-Duser.language=en");
             cmd.executeAndAssertImageCreated();
             var appVerifier = HelloApp.assertMainLauncher(cmd);
             if (appVerifier != null) {

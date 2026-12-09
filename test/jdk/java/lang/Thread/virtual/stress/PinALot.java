@@ -24,16 +24,24 @@
 /*
  * @test
  * @summary Stress test timed park when pinned
- * @requires vm.debug != true
+ * @requires vm.debug != true & (os.family != "windows" | vm.continuations)
  * @library /test/lib
  * @run main/othervm/native --enable-native-access=ALL-UNNAMED PinALot 500000
  */
 
 /*
  * @test
- * @requires vm.debug == true
+ * @requires vm.debug == true & (os.family != "windows" | vm.continuations)
  * @library /test/lib
  * @run main/othervm/native/timeout=300 --enable-native-access=ALL-UNNAMED PinALot 200000
+ */
+
+/*
+ * @test
+ * @summary Stress timed parks on bound virtual threads using the Windows timer
+ * @requires os.family == "windows" & !vm.continuations
+ * @library /test/lib
+ * @run main/othervm/native --enable-native-access=ALL-UNNAMED PinALot 5000
  */
 
 import java.time.Duration;

@@ -48,7 +48,7 @@ import jdk.tools.jlink.internal.LinkableRuntimeImage;
  * @library /lib/testlibrary /test/lib
  * @modules jdk.charsets jdk.compiler jdk.jlink/jdk.tools.jlink.internal
  * @build SuggestProviders jdk.test.lib.compiler.CompilerUtils
- * @run testng SuggestProviders
+ * @run testng/othervm -Duser.language=en -Duser.country=US SuggestProviders
  */
 
 public class SuggestProviders {

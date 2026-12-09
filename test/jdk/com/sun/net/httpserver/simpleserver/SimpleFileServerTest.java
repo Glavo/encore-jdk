@@ -26,7 +26,7 @@
  * @summary Tests for SimpleFileServer
  * @library /test/lib
  * @build jdk.test.lib.Platform jdk.test.lib.net.URIBuilder
- * @run junit/othervm SimpleFileServerTest
+ * @run junit/othervm -Duser.language=en -Duser.country=US SimpleFileServerTest
  */
 
 import java.io.IOException;

@@ -998,6 +998,10 @@ static jlong
     renderFlags |= target;
 
     error = FT_Load_Glyph(scalerInfo->face, glyphCode, renderFlags);
+    if (FT_ERROR_BASE(error) == FT_Err_Invalid_Reference && !(renderFlags & FT_LOAD_NO_HINTING)) {
+        // A broken TrueType hint can still have a usable glyph outline.
+        error = FT_Load_Glyph(scalerInfo->face, glyphCode, renderFlags | FT_LOAD_NO_HINTING);
+    }
     if (error) {
         //do not destroy scaler yet.
         //this can be problem of particular context (e.g. with bad transform)

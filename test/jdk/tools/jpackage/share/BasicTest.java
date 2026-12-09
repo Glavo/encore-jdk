@@ -92,8 +92,10 @@ public final class BasicTest {
     public void testNoArgs() {
         List<String> output =
                 getJPackageToolProvider().executeAndGetOutput();
-        TKit.assertStringListEquals(List.of("Usage: jpackage <options>",
-                "Use jpackage --help (or -h) for a list of possible options"),
+        TKit.assertStringListEquals(java.util.ResourceBundle.getBundle(
+                "jdk.jpackage.internal.resources.HelpResources",
+                ModuleLayer.boot().findModule("jdk.jpackage").orElseThrow())
+                .getString("MSG_Help_no_args").lines().toList(),
                 output, "Check jpackage output");
     }
 
@@ -185,22 +187,6 @@ public final class BasicTest {
                 .saveConsoleOutput(true)
                 .setFakeRuntime().executePrerequisiteActions();
 
-        List<String> expectedVerboseOutputStrings = new ArrayList<>();
-        expectedVerboseOutputStrings.add("Creating app package:");
-        if (TKit.isWindows()) {
-            expectedVerboseOutputStrings.add(
-                    "Succeeded in building Windows Application Image package");
-        } else if (TKit.isLinux()) {
-            expectedVerboseOutputStrings.add(
-                    "Succeeded in building Linux Application Image package");
-        } else if (TKit.isOSX()) {
-            expectedVerboseOutputStrings.add("Preparing Info.plist:");
-            expectedVerboseOutputStrings.add(
-                    "Succeeded in building Mac Application Image package");
-        } else {
-            TKit.throwUnknownPlatformError();
-        }
-
         TKit.deleteDirectoryContentsRecursive(cmd.outputDir());
         List<String> nonVerboseOutput = cmd.execute().getOutput();
         List<String>[] verboseOutput = (List<String>[])new List<?>[1];
@@ -218,15 +204,21 @@ public final class BasicTest {
         TKit.assertTrue(nonVerboseOutput.size() < verboseOutput[0].size(),
                 "Check verbose output is longer than regular");
 
-        expectedVerboseOutputStrings.forEach(str -> {
-            TKit.assertTextStream(str).label("regular output")
-                    .predicate(String::contains).negate()
-                    .apply(nonVerboseOutput);
-        });
-
-        expectedVerboseOutputStrings.forEach(str -> {
-            TKit.assertTextStream(str).label("verbose output")
-                    .apply(verboseOutput[0]);
+        var resources = JPackageStringBundle.MAIN;
+        String imageName = cmd.name() + (TKit.isOSX() ? ".app" : "");
+        String bundler = resources.cannedFormattedString("app.bundler.name").getValue();
+        var expected = new ArrayList<>(List.of(
+                resources.cannedFormattedString("message.creating-app-bundle",
+                        imageName, cmd.outputDir().toAbsolutePath()).getValue(),
+                resources.cannedFormattedString("message.bundle-created", bundler).getValue()));
+        if (TKit.isOSX()) {
+            expected.add(resources.cannedFormattedString("message.preparing-info-plist",
+                    cmd.outputDir().resolve(imageName).resolve("Contents/Info.plist")
+                            .toAbsolutePath().normalize()).getValue());
+        }
+        expected.forEach(str -> {
+            TKit.assertTextStream(str).label("regular output").negate().apply(nonVerboseOutput);
+            TKit.assertTextStream(str).label("verbose output").apply(verboseOutput[0]);
         });
     }
 

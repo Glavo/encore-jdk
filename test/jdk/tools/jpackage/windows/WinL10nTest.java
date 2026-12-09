@@ -156,22 +156,10 @@ public class WinL10nTest {
             // 2. Instruct test to save jpackage output.
             cmd.setFakeRuntime().saveConsoleOutput(true);
 
-            boolean withJavaOptions = false;
-
-            // Set JVM default locale that is used to select primary l10n file.
-            if (userLanguage != null) {
-                withJavaOptions = true;
-                cmd.addArguments("-J-Duser.language=" + userLanguage);
-            }
-            if (userCountry != null) {
-                withJavaOptions = true;
-                cmd.addArguments("-J-Duser.country=" + userCountry);
-            }
-
-            if (withJavaOptions) {
-                // Use jpackage as a command to allow "-J" options come through
-                cmd.useToolProvider(false);
-            }
+            // The baseline scenarios expect en-US; other scenarios override it explicitly.
+            cmd.useToolProvider(false);
+            cmd.addArguments("-J-Duser.language=" + (userLanguage == null ? "en" : userLanguage),
+                    "-J-Duser.country=" + (userCountry == null ? "US" : userCountry));
 
             // Cultures handling is affected by the WiX extensions used.
             // By default only WixUtilExtension is used, this flag

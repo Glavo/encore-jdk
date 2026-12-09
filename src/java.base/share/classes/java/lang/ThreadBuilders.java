@@ -36,6 +36,7 @@ import java.util.concurrent.ThreadFactory;
 import jdk.internal.misc.Unsafe;
 import jdk.internal.invoke.MhUtil;
 import jdk.internal.vm.ContinuationSupport;
+import jdk.internal.vm.ThreadContainers;
 
 /**
  * Defines static methods to create platform and virtual thread builders.
@@ -421,6 +422,11 @@ class ThreadBuilders {
         BoundVirtualThread(String name, int characteristics, Runnable task) {
             super(name, characteristics, true);
             this.task = task;
+        }
+
+        @Override
+        public void start() {
+            start(ThreadContainers.root());
         }
 
         @Override

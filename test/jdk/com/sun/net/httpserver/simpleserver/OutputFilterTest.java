@@ -27,7 +27,7 @@
  * @modules java.base/sun.net.www:+open
  * @library /test/lib
  * @build jdk.test.lib.net.URIBuilder
- * @run junit/othervm -Djdk.httpclient.redirects.retrylimit=1 OutputFilterTest
+ * @run junit/othervm -Duser.language=en -Duser.country=US -Djdk.httpclient.redirects.retrylimit=1 OutputFilterTest
  */
 
 import java.io.ByteArrayOutputStream;

@@ -32,7 +32,7 @@
  * @library /test/lib
  * @build jdk.test.lib.Platform
  *        jdk.test.lib.util.FileUtils
- * @run testng Basic
+ * @run testng/othervm -Duser.language=en -Duser.country=US Basic
  */
 
 import org.testng.Assert;
