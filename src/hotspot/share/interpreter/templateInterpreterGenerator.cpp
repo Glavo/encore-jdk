@@ -378,7 +378,9 @@ void TemplateInterpreterGenerator::generate_and_dispatch(Template* t, TosState t
   if (PrintBytecodePairHistogram)                                histogram_bytecode_pair(t);
   if (TraceBytecodes)                                            trace_bytecode(t);
   if (StopInterpreterAt > 0)                                     stop_interpreter_at();
+#ifdef IA32
   __ verify_FPU(1, t->tos_in());
+#endif
 #endif // !PRODUCT
   int step = 0;
   if (!t->does_dispatch()) {
