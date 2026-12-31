@@ -169,6 +169,7 @@ jobs:
       - name: 'Configure'
         run: >
           bash configure
+          --with-vendor-name=Glavo
           --with-conf-name=linux-${{ matrix.target-cpu }}
           --with-version-opt=${GITHUB_ACTOR}-${GITHUB_SHA}
           --with-boot-jdk=${{ steps.bootjdk.outputs.path }}

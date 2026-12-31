@@ -135,6 +135,7 @@ jobs:
       - name: 'Configure'
         run: >
           bash configure
+          --with-vendor-name=Glavo
           --with-conf-name=${{ inputs.platform }}
           ${{ matrix.debug-level == 'debug' && '--with-debug-level=fastdebug' || '' }}
           --with-version-opt=${GITHUB_ACTOR}-${GITHUB_SHA}
