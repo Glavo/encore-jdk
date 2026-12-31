@@ -437,13 +437,16 @@ ifeq ($(call isTargetOs, macosx), true)
   SHADERS_AIR := $(SHADERS_SUPPORT_DIR)/shaders.air
   SHADERS_LIB := $(call FindLibDirForModule, $(MODULE))/shaders.metallib
 
+  # Java 2D uses OpenGL on High Sierra.
+  METAL_VERSION_MIN := $(subst 10.13.00,10.14.00,$(MACOSX_VERSION_MIN))
+
   $(eval $(call SetupExecute, metal_shaders, \
       INFO := Running metal on $(notdir $(SHADERS_SRC)) (for libosxui.dylib), \
       DEPS := $(SHADERS_SRC), \
       OUTPUT_FILE := $(SHADERS_AIR), \
       SUPPORT_DIR := $(SHADERS_SUPPORT_DIR), \
       COMMAND := $(METAL) -c -std=osx-metal2.0 \
-          -mmacosx-version-min=$(MACOSX_VERSION_MIN) \
+          -mmacosx-version-min=$(METAL_VERSION_MIN) \
           -o $(SHADERS_AIR) $(SHADERS_SRC), \
   ))
 

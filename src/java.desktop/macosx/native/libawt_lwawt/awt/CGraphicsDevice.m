@@ -61,11 +61,13 @@ static int getBPPFromModeString(CFStringRef mode)
 
 static BOOL isValidDisplayMode(CGDisplayModeRef mode) {
     // Workaround for apple bug FB13261205, only affects arm based macs
-    if (architecture == -1) {
-        architecture = [[NSRunningApplication currentApplication] executableArchitecture];
-    }
-    if (architecture == NSBundleExecutableArchitectureARM64) {
-        return (CGDisplayModeGetPixelWidth(mode) >= 800);
+    if (@available(macOS 11.0, *)) {
+        if (architecture == -1) {
+            architecture = [[NSRunningApplication currentApplication] executableArchitecture];
+        }
+        if (architecture == NSBundleExecutableArchitectureARM64) {
+            return (CGDisplayModeGetPixelWidth(mode) >= 800);
+        }
     }
 
     return (1 < CGDisplayModeGetWidth(mode) && 1 < CGDisplayModeGetHeight(mode));

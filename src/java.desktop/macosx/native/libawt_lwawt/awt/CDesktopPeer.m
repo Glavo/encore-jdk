@@ -29,6 +29,46 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import "sun_lwawt_macosx_CDesktopPeer.h"
 
+static OSStatus openURL(NSURL *url, NSURL *application, BOOL print) {
+    if (url == nil || application == nil) {
+        return -1;
+    }
+
+    NSWorkspace *workspace = [NSWorkspace sharedWorkspace];
+    if (@available(macOS 10.15, *)) {
+        NSWorkspaceOpenConfiguration *configuration = [NSWorkspaceOpenConfiguration configuration];
+        configuration.activates = YES;
+        configuration.promptsUserIfNeeded = YES;
+        configuration.forPrinting = print;
+
+        __block OSStatus status = noErr;
+        dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+        dispatch_time_t timeout = dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC);
+        dispatch_retain(semaphore);
+        [workspace openURLs:@[url] withApplicationAtURL:application
+                 configuration:configuration
+             completionHandler:^(NSRunningApplication *app, NSError *error) {
+            if (error) {
+                status = (OSStatus)error.code;
+            }
+            dispatch_semaphore_signal(semaphore);
+            dispatch_release(semaphore);
+        }];
+        dispatch_semaphore_wait(semaphore, timeout);
+        dispatch_release(semaphore);
+        return status;
+    } else {
+        NSWorkspaceLaunchOptions options = NSWorkspaceLaunchDefault | NSWorkspaceLaunchWithErrorPresentation;
+        if (print) {
+            options |= NSWorkspaceLaunchAndPrint;
+        }
+        NSError *error = nil;
+        NSRunningApplication *app = [workspace openURLs:@[url] withApplicationAtURL:application
+                                                options:options configuration:@{} error:&error];
+        return app != nil ? noErr : (error != nil ? (OSStatus)error.code : -1);
+    }
+}
+
 /*
  * Class:     sun_lwawt_macosx_CDesktopPeer
  * Method:    _lsOpenURI
@@ -37,7 +77,7 @@
 JNIEXPORT jint JNICALL Java_sun_lwawt_macosx_CDesktopPeer__1lsOpenURI
 (JNIEnv *env, jclass clz, jstring uri, jint action)
 {
-    __block OSStatus status = noErr;
+    OSStatus status = -1;
 JNI_COCOA_ENTER(env);
 
     NSURL *urlToOpen = [NSURL URLWithString:JavaStringToNSString(env, uri)];
@@ -55,36 +95,7 @@ JNI_COCOA_ENTER(env);
         appURI = [workspace URLForApplicationToOpenURL:mailtoURL];
     }
 
-    if (appURI == nil) {
-        return -1;
-    }
-
-    // Prepare NSOpenConfig object
-    NSArray<NSURL *> *urls = @[urlToOpen];
-    NSWorkspaceOpenConfiguration *configuration = [NSWorkspaceOpenConfiguration configuration];
-    configuration.activates = YES; // To bring app to foreground
-    configuration.promptsUserIfNeeded = YES; // To allow macOS desktop prompts
-
-    // dispatch semaphores used to wait for the completion handler to update and return status
-    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
-    dispatch_time_t timeout = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(NSEC_PER_SEC)); // 1 second timeout
-
-    // Asynchronous call to openURL
-    dispatch_retain(semaphore);
-    [[NSWorkspace sharedWorkspace] openURLs:urls
-                                    withApplicationAtURL:appURI
-                                    configuration:configuration
-                                    completionHandler:^(NSRunningApplication *app, NSError *error) {
-        if (error) {
-            status = (OSStatus) error.code;
-        }
-        dispatch_semaphore_signal(semaphore);
-        dispatch_release(semaphore);
-    }];
-
-    dispatch_semaphore_wait(semaphore, timeout);
-    dispatch_release(semaphore);
-
+    status = openURL(urlToOpen, appURI, NO);
 JNI_COCOA_EXIT(env);
     return status;
 }
@@ -97,7 +108,7 @@ JNI_COCOA_EXIT(env);
 JNIEXPORT jint JNICALL Java_sun_lwawt_macosx_CDesktopPeer__1lsOpenFile
 (JNIEnv *env, jclass clz, jstring jpath, jint action, jstring jtmpTxtPath)
 {
-    __block OSStatus status = noErr;
+    OSStatus status = -1;
 JNI_COCOA_ENTER(env);
 
     NSString *path  = NormalizedPathNSStringFromJavaString(env, jpath);
@@ -111,12 +122,6 @@ JNI_COCOA_ENTER(env);
     NSURL *appURI = [workspace URLForApplicationToOpenURL:urlToOpen];
     NSURL *defaultTerminalApp = [workspace URLForApplicationToOpenURL:[NSURL URLWithString:@"file:///bin/sh"]];
 
-    // Prepare NSOpenConfig object
-    NSArray<NSURL *> *urls = @[urlToOpen];
-    NSWorkspaceOpenConfiguration *configuration = [NSWorkspaceOpenConfiguration configuration];
-    configuration.activates = YES; // To bring app to foreground
-    configuration.promptsUserIfNeeded = YES;  // To allow macOS desktop prompts
-
     // pre-checks for open/print/edit before calling openURLs API
     if (action == sun_lwawt_macosx_CDesktopPeer_OPEN
             || action == sun_lwawt_macosx_CDesktopPeer_PRINT) {
@@ -125,10 +130,6 @@ JNI_COCOA_ENTER(env);
             || [[defaultTerminalApp absoluteString] containsString:[appURI absoluteString]]) {
             [urlToOpen release];
             return -1;
-        }
-        // Additionally set forPrinting=TRUE for print
-        if (action == sun_lwawt_macosx_CDesktopPeer_PRINT) {
-            configuration.forPrinting = YES;
         }
     } else if (action == sun_lwawt_macosx_CDesktopPeer_EDIT) {
         if (appURI == nil
@@ -144,26 +145,7 @@ JNI_COCOA_ENTER(env);
         }
     }
 
-    // dispatch semaphores used to wait for the completion handler to update and return status
-    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
-    dispatch_time_t timeout = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(NSEC_PER_SEC)); // 1 second timeout
-
-    // Asynchronous call - openURLs:withApplicationAtURL
-    dispatch_retain(semaphore);
-    [[NSWorkspace sharedWorkspace] openURLs:urls
-                                   withApplicationAtURL:appURI
-                                   configuration:configuration
-                                   completionHandler:^(NSRunningApplication *app, NSError *error) {
-        if (error) {
-            status = (OSStatus) error.code;
-        }
-        dispatch_semaphore_signal(semaphore);
-        dispatch_release(semaphore);
-    }];
-
-    dispatch_semaphore_wait(semaphore, timeout);
-    dispatch_release(semaphore);
-
+    status = openURL(urlToOpen, appURI, action == sun_lwawt_macosx_CDesktopPeer_PRINT);
     [urlToOpen release];
 JNI_COCOA_EXIT(env);
     return status;

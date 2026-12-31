@@ -25,6 +25,7 @@
 
 package sun.java2d.metal;
 
+import jdk.internal.util.OSVersion;
 import sun.awt.CGraphicsConfig;
 import sun.awt.CGraphicsDevice;
 import sun.awt.image.OffScreenImage;
@@ -120,7 +121,8 @@ public final class MTLGraphicsConfig extends CGraphicsConfig
     public static MTLGraphicsConfig getConfig(CGraphicsDevice device,
                                               int displayID)
     {
-        if (!tryLoadMetalLibrary(displayID, mtlShadersLib)) {
+        if (OSVersion.current().compareTo(new OSVersion(10, 14)) < 0 ||
+                !tryLoadMetalLibrary(displayID, mtlShadersLib)) {
             return null;
         }
 
